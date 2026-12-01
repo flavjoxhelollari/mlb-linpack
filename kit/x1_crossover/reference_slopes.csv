@@ -1,0 +1,7 @@
+workload,operation,processor,block,net_uJ_per_op,gross_uJ_per_op,mode,profile,campaign
+SQ192,infer,cpu,1,19.304611619933112,116.61407121203841,15W,confirm,next_geometry_confirm_15W_20261104T231316Z
+SQ192,infer,cpu,2,14.888238451406359,102.54502524815618,15W,confirm,next_geometry_confirm_15W_20261104T231316Z
+SQ192,infer,cpu,3,15.362275592436745,102.40813021700546,15W,confirm,next_geometry_confirm_15W_20261104T231316Z
+SQ192,infer,gpu,1,14.15855818591679,61.098180324451896,15W,confirm,next_geometry_confirm_15W_20261104T231316Z
+SQ192,infer,gpu,2,14.283419999590725,61.34422699108107,15W,confirm,next_geometry_confirm_15W_20261104T231316Z
+SQ192,infer,gpu,3,15.816705062692636,63.04348905156872,15W,confirm,next_geometry_confirm_15W_20261104T231316Z

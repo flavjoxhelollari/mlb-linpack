@@ -1,0 +1,697 @@
+\documentclass[10pt,journal]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\ifdefined\pdfinclusioncopyfonts\pdfinclusioncopyfonts=1\fi
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,array,tabularx,multirow}
+\usepackage{graphicx}
+\usepackage[expansion=false]{microtype}
+\usepackage[nocompress]{cite}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=0.15em,topsep=0.3em,leftmargin=1.3em}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newtheorem{definition}{Definition}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Pref}{P_{\mathrm{ref}}}
+\newcommand{\Pnet}{P_{\mathrm{net}}}
+\newcommand{\etaeff}{\eta_{\mathrm{eff}}}
+\newcommand{\Adm}{\mathcal{A}}
+\newcommand{\Jnet}{J_{\mathrm{net}}}
+\newcommand{\Jgross}{J_{\mathrm{gross}}}
+\newcommand{\uJ}{\,$\mu$J}
+\newcommand{\us}{\,$\mu$s}
+\newcommand{\RQ}[1]{\textbf{Q#1}}
+\newcommand{\para}[1]{\par\smallskip\noindent\textit{#1}\ }
+
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=2em
+\raggedbottom
+\begin{document}
+\title{MLB Linpack: Testing Energy Forecasts for Edge AI Workloads}
+\author{
+Flavjo Xhelollari$^{1}$, Juntao Chen$^{1}$\\[0.5em]
+\small $^{1}$Department of Computer and Information Science,\\
+\small Fordham University, New York, NY, USA\\[0.3em]
+\small \texttt{fx1@fordham.edu, jchen504@fordham.edu}
+}
+\IEEEtitleabstractindextext{\begin{abstract}
+Energy measurements of individual operations often guide software choices on edge devices. We test prospectively how well such measurements predict energy savings, task energy and processor choice on a Jetson Orin NX and a Raspberry Pi~5. MLB Linpack estimates the energy of one additional operation from the slope of measured energy against repetition count, and every forecast rule was fixed before its test. Grouping dependent updates into fewer CUDA Graph submissions reduced total Jetson module energy by 4.9\% at identical output. For YOLO11n, a synthetic model call predicted FP32 detector energy above idle within 9\% on three execution paths. On TensorRT, FP16 reduced task energy above idle per image by 55\%, while the share outside the model call rose from 7\% to 19\%. For a telemetry classifier, a synthetic two layer implementation underestimated loop energy by factors of 2.1 to 13.7. When the task's software components were added to it one at a time, the PyTorch DataLoader accounted for 69 to 76\% of the training energy difference between the synthetic and task loops. In a separate Jetson processor selection experiment, two rules with nearly equal prediction error chose differently near the CPU and GPU crossover, and their choices differed by 1.73\,J per seven requests on average over four sessions. A forecast that selects among alternatives should therefore be scored by the measured energy of its choices.
+\end{abstract}
+\begin{IEEEkeywords}Edge computing, energy measurement, benchmarking, machine learning systems, CUDA Graphs, energy prediction.\end{IEEEkeywords}}
+\maketitle
+\IEEEdisplaynontitleabstractindextext
+\section{Introduction}
+Energy is a primary constraint for machine learning on edge devices. A drone, a camera node or a battery powered sensor operates within a fixed energy budget, and a small enclosure limits how much heat it can dissipate. Beyond the choice of model, a developer controls many decisions that change energy without changing predictions: the framework, the number of threads, how work is submitted to an accelerator and which processor serves a request. Each decision needs an energy estimate before deployment, and that estimate is rarely measured on the deployed task itself.
+
+Two examples show what is at stake. A program that executes a sequence of dependent training updates on a GPU can submit a few updates at a time or record a larger group in a CUDA Graph and submit it once. The weights follow the same trajectory in both cases. Fewer submissions can shorten the run, but the energy saved also depends on the power drawn during that time. Choosing the processor for an inference request raises a second question. A GPU with a lower energy cost per inference can still use more energy on a short request if its startup cost is higher.
+
+The estimates behind such decisions come from many scales. Benchmarks such as MLPerf Power and ML.ENERGY measure complete workloads~\cite{tschand2025,chung2025}. Layer and kernel models predict energy or runtime from the operations a network executes~\cite{cai2017neuralpower,tu2023edge,zhang2021nnmeter}. A developer often has a calibration at one of these scales and a decision to make at another. A layer measured inside a running loop omits process startup. A model measured on prepared tensors omits the work of turning logs or images into those tensors. Even the energy convention matters. Total energy includes everything drawn during the run at the measured electrical boundary. Energy above idle subtracts what the device would have drawn at idle for the same duration. A faster implementation can save total energy even if it draws more power while it runs.
+
+A second gap concerns how predictions are judged. Energy predictors are usually evaluated by their error on held out measurements~\cite{cai2017neuralpower,tu2023edge}. A developer, however, uses a prediction to make a choice. A small error near a decision boundary can select the wrong option, while a large error far from the boundary changes nothing. In our processor experiment, two rules had nearly equal average prediction error, 11.07\% and 11.46\%. Their processor choices nevertheless differed by 1.73\,J per seven requests on average over four sessions, because one rule erred in opposite directions on the two processors (Section~\ref{sec:decide}).
+
+This paper treats a measurement of part of a workload as an energy forecast for the whole workload and tests it prospectively. MLB Linpack is named after the LINPACK benchmark, which fixes a computation and measures how a machine performs it~\cite{dongarra2003}. It selects the linear layer of a model with the largest forward operation count per sample and measures the marginal energy of a specified training update and inference on that layer. The task experiments add a second kind of calibration: a model call on synthetic input for the detector, and a synthetic two layer implementation with the classifier's layer widths for the classifier. We use \emph{microbenchmark} for any measurement of part of a workload in isolation. Each microbenchmark defines a forecast rule that is specified before its test and scored against the work it is meant to predict (Fig.~\ref{fig:method}). A rule that selects a processor is scored by the measured energy of its choices against a fixed policy on the same requests.
+
+We ask three questions on a Jetson Orin NX and a Raspberry Pi~5. Can a microbenchmark predict the energy saved by a software change at fixed work? How much of a complete task can it account for, as the measurement window widens from a loop to a process and from prepared tensors to raw input? When a forecast selects a processor, how many joules does that choice save or cost on the requests served? The workloads are the YOLO11n detector on COCO images and a small telemetry classifier. The classifier uses one second of Raspberry Pi telemetry to distinguish three families of device tests: isolation tests that run one subsystem at a time, camera frame rate sweeps and temperature sweeps. The experiments establish three results.
+\begin{enumerate}
+\item \emph{Software changes at fixed work} (Section~\ref{sec:fixed}). A forecast from the running loop predicted the runtime saved by fewer CUDA Graph submissions within 1\%, and the saving in total module energy replicated across four sessions. The change in energy above idle was not resolved.
+\item \emph{Transfer to complete tasks} (Section~\ref{sec:task}). A synthetic model call predicted detector energy above idle on three execution paths, even when calibrated before a system restart, but on TensorRT the task used 1.59 times the forecast in total energy. The classifier forecasts missed by more than a factor of two. A ladder of intermediate loops attributes most of the difference between the synthetic and task training loops to the PyTorch DataLoader and most of the Pi inference difference to the linear layer call, and pipeline measurements place a larger cost in feature extraction before inference. At FP16 the model call shrank more than the work around it, so the detector forecast missed by more than at FP32.
+\item \emph{Processor selection} (Section~\ref{sec:decide}). Both processors served every request, so the energy cost of each rule's choices can be reweighted for any distribution over the tested sizes. On the same trials, prediction error and decision cost ranked the rules differently.
+\end{enumerate}
+
+
+\begin{figure*}[!ht]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_method}
+\caption{Overview of the framework. (a) A fixed rule selects the largest linear layer of the model as the reference operation, executed as one training step on a batch of $B$ and as one inference on a single input. (b) Each run executes $N$ operations while the onboard monitor records power. Within each block the order of four operation counts is randomized, and each run preserves the sequence of dependent updates. The marginal energy $J$ is the slope of energy against $N$ (Eq.~\eqref{eq:slope}). (c) Measured costs define prediction rules for the number of updates per CUDA Graph submission, end to end inference and processor selection, each specified before its test. (d) Each rule is validated on held out runs. Energy predictions are compared with measured energy, and a processor rule is scored by the measured energy of its choices against that of a fixed policy.}
+\label{fig:method}
+\end{figure*}
+\section{Related Work}\label{sec:related}
+LINPACK specifies a dense linear system and measures how fast a machine solves it~\cite{dongarra2003}. The Green500 ranks machines by energy efficiency on the same computation~\cite{feng2007}. HPL-MxP solves a dense linear system by factorization in low precision followed by iterative refinement~\cite{haidar2018}. In our experiments, a model supplies the matrix dimensions, and the measured quantity is the energy of a prescribed update or inference.
+
+At the task level, MLPerf defines reference models and rules for training~\cite{mattson2020} and inference~\cite{reddi2020}. MLPerf Tiny extends this approach to microcontrollers~\cite{banbury2021}, and MLPerf Power standardizes energy measurement across platforms~\cite{tschand2025}. ML.ENERGY measures complete generative inference services and recommends configurations~\cite{chung2025}. Our study asks what a measurement of part of a task can predict about the whole. We measure operations shorter than the sensor reporting interval, confirm the implementation selected by a search and test the resulting forecasts prospectively.
+
+Prior work also measures energy below the level of a complete task. SyNERGY profiles individual CNN layers on the Jetson TX1~\cite{rodrigues2018synergy}. Tu et al.~\cite{tu2023edge} measured kernels, networks and applications on edge devices and evaluated energy predictors on unseen models. NeuralPower fits power and runtime at the layer level to predict CNN inference energy~\cite{cai2017neuralpower}. IrEne aggregates energy estimates for primitives into estimates for Transformer modules and models~\cite{cao2021irene}. For latency, nn-Meter models the kernels an edge runtime actually executes~\cite{zhang2021nnmeter}. We evaluate a further consequence of a prediction: how many joules its recommended processor spends on the same requests as a fixed processor rule.
+
+\para{Energy models.} The energy roofline~\cite{choi2013} extends the roofline model~\cite{williams2009} to relate energy to arithmetic intensity, and estimates of the energy of arithmetic and memory access~\cite{horowitz2014} explain why data movement dominates at low intensity. Wattchmen fits per instruction GPU energy from microbenchmarks to attribute and predict application energy~\cite{tran2026}, and Zeus tunes batch size and GPU power limit to trade training time against energy~\cite{you2023zeus}. Our unit is one prescribed operation, coarser than an instruction and finer than a service. Studies of the energy and carbon cost of training address complete workloads~\cite{strubell2019,patterson2021,henderson2020}.
+
+The Energy Efficient HPC Working Group specifies the scope, duration and accuracy of system power measurements~\cite{scogland2014}. Run order, warm up and operating conditions can affect performance estimates~\cite{georges2007,mytkowicz2009}. We use randomized blocks to limit the effect of drift~\cite{montgomery2017}. Sensor behavior also matters. On some data center GPUs, \texttt{nvidia-smi} reports power from only part of each sampling interval~\cite{yang2024}. Shalavi et al. used external instrumentation to calibrate Jetson power readings~\cite{shalavi2023}. On our Jetson, we measure the monitor's reporting step and estimate its contribution to variation in the fitted slope.
+
+\section{Method}\label{sec:method}
+\subsection{Setting and terminology}
+A \emph{platform state} fixes a board, its power mode or clock frequency, the numerical precision and the \emph{electrical boundary}, the point in the power delivery path where voltage and current are read. An \emph{implementation} is a software path that executes specified work in that state: a library, a thread count, a processor or a way of submitting work to the GPU. It is \emph{admissible} when it produces the specified numerical result at the specified precision. Energy is integrated over a window. A \emph{loop window} runs between markers placed around repeated operations in a running program. A \emph{process window} runs from launch to exit. \emph{Total} energy is the integral of power over the window. \emph{Energy above idle} subtracts the idle power of the same state multiplied by the duration of the window. The relevant convention depends on whether the device must stay powered during the work and on what it draws afterwards. We therefore report both and name the convention with every comparison.
+
+We specify each \emph{forecast rule} before measuring its test outcomes. A \emph{frozen forecast} also fixes its numerical calibration in advance. For the detector we compare two versions of the same rule. One uses a synthetic model call measured in the same block as the task. The other uses calibration measured before a system restart. This comparison tests whether the rule still predicts task energy when the earlier calibration is reused.
+
+\subsection{The reference operation}
+
+The unit of measurement is an operation whose numerical result is specified in advance, so that implementations are compared at identical work. A fixed rule derives it from the model architecture. Our running example is a telemetry classifier, a small multilayer perceptron that identifies the device test that produced a window of telemetry (Section~\ref{sec:setup}). It maps 18 features to 32 hidden units, applies a ReLU activation, and produces scores for three test families. We select the layer with the largest forward FLOP count per sample, counting a convolution as the matrix product of its im2col form~\cite{chetlur2014}, so that the rule applies to dense and convolutional networks alike. Ties go to the earliest layer. For this network the selected layer is the first, with input width $D=18$, output width $H=32$ and training batch size $B=256$. One training update on a batch of $B$ inputs and one inference on a single input, both on this layer, form the reference. Choosing the largest layer makes the operation reproducible from the model architecture and the specified training batch size.
+
+\para{Training.} One operation is a gradient step on $\mathcal{L}(W)=\tfrac{1}{2B}\lVert XW-Y\rVert_F^2$ with $X\in\R^{B\times D}$, $W\in\R^{D\times H}$ and fixed target $Y\in\R^{B\times H}$:
+\begin{equation}
+R_t = X W_t - Y, \quad W_{t+1} = W_t - \etaeff X^{\top} R_t, \quad \etaeff = \eta / B.
+\label{eq:step}
+\end{equation}
+One update of Eq.~\eqref{eq:step} costs $F_{\mathrm{train}}=4BDH+BH+2DH$ FLOPs. The update uses the dimensions of the selected layer and a squared error objective. The complete classifier uses both layers and Adam. Each run completes its warm up, restores $W_0$ and measures the dependent trajectory $W_0,W_1,\dots,W_N$. Two auxiliary studies instead repeat one update from $W_0$, and their coefficients are never pooled with the reference estimates. Fixed $X$ and $Y$ over many dependent updates define a repeatable kernel benchmark. Its late trajectory differs from training with changing minibatches, so the reference does not by itself predict the energy of a complete training run.
+
+\para{Inference.} One operation multiplies a single input by the fixed weight matrix, $F_{\mathrm{infer}}=2DH$ FLOPs. Inferences execute one at a time from a resident bank of 16 inputs. Parallelism within an inference is allowed, but concurrent inferences are not.
+At the selected dimensions the prescribed update costs 599,168 logical FLOPs and inference costs 1,152. All reference implementations use strict FP32. Section~\ref{sec:task} measures the entire network during Adam training and inference.
+
+Every BLAS library and framework implements dense layer products, which gives a wide set of candidate implementations. Their outputs can be checked against an FP64 reference with standard error bounds~\cite{higham2002}. The selected layer is also a demanding case for measurement. One update takes tens of microseconds and one inference about a third of a microsecond.
+
+Energy per FLOP also depends on the operation being measured. On the Jetson GPU, the two larger dense layers used less energy per FLOP for training than the classifier's reference layer (Fig.~\ref{fig:size}a), and the measured values varied across workloads on both boards. On the Pi CPU, inference at width 1024 used 5.1 times the energy per FLOP of width 256 (Fig.~\ref{fig:size}b). This is consistent with its 4\,MiB weight matrix exceeding the 2\,MiB shared L3 cache of the Pi~5 processor, so that each inference reads its weights from DRAM. The 256\,KiB matrix of width 256 fits in the private L2 cache. Training at width 1024 reuses each weight across a batch and showed no such rise. We therefore select the reference layer from the model architecture before comparing implementations. We use the larger workloads to examine size dependence and the smaller classifier layer for the primary software comparisons.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/ieee_size}
+\caption{Energy above idle per logical FLOP for four measured workloads, at each device's internal measurement boundary with the Pi CPU at 2.4\,GHz. The first three workloads are dense layers, shaded, and the fourth is a YOLOv8n convolution. The FLOP count of each operation is printed above its workload. The triangle marks the Jetson CPU estimate obtained during the implementation search. Each point is a single estimate, and the vertical axes are logarithmic.}
+\label{fig:size}
+\end{figure}
+\subsection{Estimating marginal energy}
+The workload runner restores the initial weights after warm up, executes a specified count of operations and records markers around the loop. A separate logger records the power time series and idle windows. The analysis aligns markers and readings, integrates voltage times current and checks the numerical outputs and operating state. Allocation, compilation and the initial transfer of operands precede the marked reference loop. Process measurements include work from launch through exit. Only a process window contains the startup cost that a fresh request pays.
+
+For run $j$, let $T_j$ denote elapsed time, $N_j$ the achieved operation count and $G_j$ the energy integrated over the marked window. We interpolate the bracketing idle measurements to the run midpoint to obtain $P_{\mathrm{ref},j}$. Within a block we fit
+\begin{equation}
+ G_j-P_{\mathrm{ref},j}T_j=a+J N_j+\epsilon_j .
+\label{eq:slope}
+\end{equation}
+The slope $J$ in Eq.~\eqref{eq:slope} estimates joules above idle for one additional operation. We fit the total energy slope to $G_j$ and the time slope to $T_j$ using the same counts. A cost paid once inside the window enters the intercept. Dividing one run's energy by its operation count instead assigns a share of that cost to every operation. On a Jetson convolution, increasing run length from four to 20 seconds changed the ratio by 3.0\%, while the three session means of the fitted block slopes agreed within 0.05\%.
+
+\subsection{Selection and confirmation}
+The implementation selected by the search is measured again on fresh blocks (Supplementary Section~\ref{app:search}). This independent confirmation removes the downward bias of reporting the lowest of several noisy estimates~\cite{david2003}.
+
+For a fixed board, numerical precision, operating state and measurement boundary, let $J(r)$ be the true marginal energy of an admissible implementation $r$ of one prescribed operation. Write $\mathcal A$ for all such implementations, $S$ for the finite set searched, and $\hat r$ for the selected candidate. Then
+\begin{equation}
+  \inf_{r\in\mathcal A} J(r) \;\leq\; \min_{r\in S} J(r) \;\leq\; J(\hat r).
+  \label{eq:attainable}
+\end{equation}
+Equation~\eqref{eq:attainable} applies separately to training and inference. Fresh measurements estimate $J(\hat r)$ and its repeatability. The selected implementation gives an attainable reference and an upper bound on the minimum over all admissible implementations. An untested kernel may consume less energy. A physical lower bound would require an argument covering the entire admissible set.
+
+We report the update and inference costs separately and give their sum for a workload containing one of each. When separate experiments supply the two components, we combine their uncertainties with a Welch approximation. A different workload mix requires different weights. Scaling the reference to a complete training run gives a point of comparison. The energy difference also includes work absent from the reference, such as applying the optimizer and computing the second layer. Measuring an optimized implementation at the same task quality is necessary to determine how much of that difference can be saved. A deployment that changes operating state between operations also incurs the cost of that transition.
+
+\subsection{Prospective tests of forecasts}
+Table~\ref{tab:tests} specifies the calibration, measurement window and scoring rule for each forecast. For task transfer, a forecast meets the prespecified factor of two criterion when the 95\% interval of measured over forecast energy lies within $[1/2,2]$. These limits are symmetric on a log scale and tolerate substantial error, so we report every ratio and its interval alongside the outcome.
+
+For processor selection, the forecast yields one predicted energy for each candidate. The candidate with the lowest prediction is selected before the measured energy is inspected. The forecast thereby induces a policy $\pi$ that assigns a processor $\pi(n)$ to each request size $n$. Let $E_p(n)$ be the measured total energy of a fresh process serving $n$ inferences on processor $p$, and let $\mathcal N$ be the set of tested request sizes. The \emph{decision cost} of $\pi$ relative to a fixed policy $\pi_0$, its regret with respect to $\pi_0$, is
+\begin{equation}
+ \Delta(\pi,\pi_0)=\sum_{n\in\mathcal N}\bigl[E_{\pi(n)}(n)-E_{\pi_0(n)}(n)\bigr],
+ \label{eq:decision}
+\end{equation}
+computed within each block for one request at each size. Positive values mean that following the forecast costs more than following the fixed policy. At each size the choice depends only on the sign of the predicted difference between the processors. A wrong sign costs the absolute measured difference between them at that size and a correct sign costs nothing, so prediction error matters only where it reverses the sign. Replacing the sum with a weighted mean gives the corresponding excess energy per request for a specified request distribution.
+
+\section{Experimental Setup}\label{sec:setup}
+\para{Platforms.} We use an NVIDIA Jetson Orin NX and a Raspberry Pi~5 (Table~\ref{tab:platforms}). Jetson power is the module input rail \texttt{VDD\_IN} read by the onboard monitor. Pi power is the sum of the 12 rails reported by its power management IC (PMIC). We compare implementations only within a boundary. On the Jetson, we evaluate grouping and detection at 10\,W. The processor comparison uses 15\,W to match the calibration that produced its forecast, so each forecast is tested in its own operating mode. Both boards use byte identical operands, verified by hash, and the Pi runs the Jetson's CPU program recompiled for its processor.
+\begin{table}[!t]
+\centering
+\caption{Platforms, reference implementations and electrical boundaries.}
+\label{tab:platforms}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{1.25cm}LL@{}}
+\toprule
+& Jetson Orin NX & Raspberry Pi 5 \\
+\midrule
+State & 10\,W mode. 15\,W for processor choice & CPU at 1.5 or 2.4\,GHz \\
+Training & CPU: OpenBLAS, 1 thread. GPU: cuBLAS graph, 8 updates per launch & CPU: OpenBLAS, 1 thread \\
+Inference & CPU: OpenBLAS, 4 pinned threads & CPU: OpenBLAS, 1 pinned thread \\
+Boundary & Module input rail \texttt{VDD\_IN} & Sum of 12 PMIC rails \\
+Sampling & 10\,Hz (100\,ms), steps of 0.155\,W & 10\,Hz (100\,ms) per rail \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\para{Workloads.} A telemetry classifier supplies the reference layer of Section~\ref{sec:method} and a complete task with training and inference. An isolated YOLOv8n convolution extends the study of operation size (Fig.~\ref{fig:size}). YOLO11n~\cite{khanam2024yolo11} on COCO val2017 images~\cite{lin2014coco} provides a complete image detection task. A separate processor choice test varies the number of inferences of a square layer of width 192 served by a fresh process.
+
+The telemetry classifier uses one second windows of system statistics recorded on a Raspberry Pi~5 to identify which of three families of device tests produced them. Isolation tests run one subsystem at a time, such as idle, wireless traffic or camera streaming alone. Camera frame rate sweeps vary the capture rate, and temperature sweeps vary the thermal state of the board. The 18 features summarize CPU utilization, clock frequency, temperature and memory use, and the classifier receives no power readings. The data comprise 54 logs, three repeats of each of 18 test conditions. Four complete conditions are held out for testing, giving 7,140 training windows and 2,040 test windows. The checkpoint classifies 91.1\% of the held out windows correctly, and retraining with the same seed reproduces all its test predictions. Holding out each of the 18 conditions in turn and retraining gives a mean accuracy of 0.785 over 11 training seeds, with seed means from 0.778 to 0.796. Windows from the same condition share a workload, so the accuracy estimate describes performance on held out conditions.
+
+\subsection{Execution paths}
+The CPU reference uses OpenBLAS~\cite{wang2013augem}. The Jetson training reference uses a single CPU thread. For GPU training, the host prepares resident operands and invokes two cuBLAS matrix products and two elementwise kernels per update. A CUDA Graph captures $q$ successive updates and replays them in order. Increasing $q$ reduces the number of host submissions from $N/2$ to $N/64$ in the paired comparison while retaining the dependency from one weight update to the next. This intervention changes submission frequency without introducing concurrent training examples or changing batch size. CUDA Graph replay is an established mechanism for amortizing launch costs~\cite{diakun2025,ghosh2025pygraph}.
+
+We also compare complete software paths using PyTorch~\cite{paszke2019pytorch} in eager execution and with CUDA Graphs, NumPy~\cite{harris2020numpy} and, for Pi inference, ONNX Runtime. The graph comparison at fixed grouping uses eight updates per replay. Here changing the implementation can change host behavior as well as GPU execution. We report the measured effect for the whole path. The separate grouping experiment varies only the number of updates per submission within the cuBLAS path.
+
+\subsection{Measurement design}
+The Jetson confirmation uses 10\,W mode and 200,000 warm up updates followed by restoration of the initial weights. Each block measures four counts, one to four times 524,288 updates, in randomized order. Idle power comes from the last 60 seconds of each bracketing idle window. The Pi frequency comparison selects its counts from an earlier timed calibration and fits each block to the achieved counts. Supplementary Sections~\ref{app:checks} and~\ref{app:accept} give the platform checks, the numerical tests and the quality rules.
+
+A run measures one workload under one configuration. A block groups the runs used in one comparison, in randomized order, and a session is a period of data collection. We record system restarts because the first GPU process after a restart can incur additional startup cost, and we call the period between two restarts a boot. For each result we state whether the interval is calculated across blocks or across session means. Intervals are nominal 95\% confidence intervals from the $t$ distribution over the stated units, called 95\% intervals in the tables and figures. Differences are paired within blocks, and framework ratios use geometric means of paired ratios with intervals on the log scale. For the grouping replication we also report an interval across four session means, and for processor choice an interval across four session means, one per restart. Three acceptance rules were added after data had been inspected: a core rail load rule on the Pi, an idle load rule on the Jetson, and a complete rerun of one Jetson experiment after an operating system update. Endpoints, forecasts and decision rules never changed, and Supplementary Section~\ref{app:accept} lists every amendment with the corresponding sensitivity analyses. Table~\ref{tab:tests} lists the scoring rule and calibration source for each prospective test.
+
+\para{Measurement resolution.} The Jetson input monitor reports current in steps of 8\,mA, or approximately 0.155\,W at the measured voltage. Repeated operations lengthen the observation window, but a power offset sustained throughout a run can still affect its slope. Supplementary Section~\ref{app:resolution} shows why the slope replaces the ratio of energy to count and how its uncertainty grows as the power increment approaches the reporting step. An error at either edge of the integration window adds a fixed amount of energy to a run regardless of its count, so it enters the intercept of Eq.~\eqref{eq:slope} rather than the slope. Every operation run lasted at least 4\,s, or 40 samples, and moving either window edge by one sampling interval changed a fitted slope by at most 0.39\% (Supplementary Section~\ref{app:checks}). For process measurements the same argument holds for differences between counts in one configuration, provided the energy in a displaced edge interval does not depend on the count. It does not cover the processor comparison, which differences a CPU process and a GPU process at the same count. Their power near launch and exit can differ, and those windows held only 5 to 18 samples, with a median of 9. We therefore repeated that analysis retrospectively after shifting both edges of every window by one sampling interval, and both mean decision costs kept their sign (Supplementary Section~\ref{app:checks}). The Pi logger queries the PMIC through \texttt{vcgencmd pmic\_read\_adc} every 100\,ms and stamps each reading with the midpoint of the call on the monotonic clock used by the run markers. In the loop ladder experiment, 98\% of 38,697 intervals between readings lay between 98.0 and 102.0\,ms and the longest was 103.1\,ms. The duration of each call was not recorded. The resolution and polling order of the Pi PMIC are not documented. On the Pi we therefore rely on slopes and on contrasts within a block, which cancel offsets common to both arms, and we did not compare either monitor against an external meter.
+
+
+
+\begin{table*}[!ht]
+\centering
+\caption{Design of the prospective forecast tests.}
+\label{tab:tests}
+\footnotesize
+{\renewcommand{\arraystretch}{1.15}%
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{.21\textwidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{.19\textwidth}>{\raggedright\arraybackslash}p{.21\textwidth}@{}}
+\toprule
+Test and platform & Forecast or rule tested & Measurement sample & Evaluation \\
+\midrule
+\multicolumn{4}{@{}l}{\textbf{Software changes at fixed work}} \\
+CUDA grouping, Jetson 10\,W & Fit timing at $q=2$, 8 and 32. Predict at $q=4$, 16 and 64. & 3 blocks, 1 session & Time error against a constant forecast \\
+CUDA grouping contrast, Jetson 10\,W & Predict the saving from changing $q=2$ to $q=64$. & Initial: 8 blocks, 1 session. Replication: 12 blocks, 4 sessions & Paired saving per update and its interval \\
+\addlinespace[3pt]
+\multicolumn{4}{@{}l}{\textbf{Transfer to complete tasks}} \\
+Classifier, Pi 1.5\,GHz and Jetson 10\,W & Predict real training and inference from a separate five block synthetic calibration. & 8 blocks per board & Measured / forecast loop energy \\
+Cached log pipeline, Pi 1.5\,GHz & Predict a full pass from the measured classifier inference cost. & 8 blocks, 1 session & Measured / forecast pipeline energy \\
+Detector, Jetson 10\,W & Use the synthetic model call measured in the same block. & 6 blocks, 1 session & Energy ratio and ranking of execution paths \\
+Detector across restarts, Jetson 10\,W & Compare earlier calibration and same block calibration on identical task measurements. & 9 blocks, 3 sessions after separate restarts & Energy ratio and paired difference in absolute log error \\
+Detector at FP16, Jetson 10\,W & Use the synthetic model call measured in the same block, with TensorRT FP16 and FP32 in the same blocks. & 6 blocks, 1 session after a restart & Energy ratio, paired FP16 saving and share outside the model call \\
+Classifier loop ladder, Pi 1.5\,GHz and Jetson 10\,W & Attribute the loop gap by adding one difference between the synthetic and task loops at a time. & 8 blocks per board & Paired increment per step \\
+\addlinespace[3pt]
+\multicolumn{4}{@{}l}{\textbf{Processor selection}} \\
+CPU versus GPU, Jetson 15\,W & Choose a processor with the process energy forecast at seven request sizes. & 24 blocks, 4 sessions, one per restart & Extra joules relative to always GPU \\
+Detector selection, Jetson 10\,W & Fit energy per request and apply the prespecified stopping rule. & Calibration only: 4 blocks, 1 session & Whether the selected implementation varies with request size \\
+\bottomrule
+\end{tabularx}}
+\end{table*}
+
+\section{Results}\label{sec:results}
+The results follow the widening measurement window of Fig.~\ref{fig:method}. Section~\ref{sec:fixed} compares software that performs identical arithmetic. Section~\ref{sec:task} extends the window to complete tasks, and Section~\ref{sec:decide} scores forecasts by the energy of the choices they make.
+
+\subsection{Software changes at fixed work}\label{sec:fixed}
+This subsection asks whether a measurement of the running loop predicts the energy saved by submitting the same dependent updates to the GPU less often. The reference costs, the energy convention and the framework comparison come first because they define what such a forecast predicts and how precisely the monitor can resolve it. The subsection ends with two findings: grouping reduced total module energy, and its effect on energy above idle remained unresolved.
+
+\para{Reference costs and the energy convention.}
+Table~\ref{tab:lb} gives separate costs for updates and inferences. The update contributes over 99\% of the energy of a workload containing one of each on every CPU configuration shown. Dividing each slope by its logical FLOP count gives about 59.4\,pJ/FLOP for the Pi update at 1.5\,GHz and 184\,pJ/FLOP for inference. The corresponding Jetson CPU values are 47.4 and 135\,pJ/FLOP. Each board is measured at its own electrical boundary. Supplementary Section~\ref{app:budget} gives the confirmed sums for a workload with one operation of each kind.
+\begin{table}[!ht]
+\centering
+\caption{Marginal energy above idle per reference operation ($\mu$J). The upper rows are the confirmed CPU references over eight blocks. The lower rows give the Jetson GPU update, first from the confirmation experiment and then from a comparison of the two graph implementations in the same 16 blocks. Brackets give nominal 95\% intervals. Bold marks the lowest value in each group.}
+\label{tab:lb}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+Implementation & Update & Inference \\
+\midrule
+Pi CPU, 1.5\,GHz & 35.61 [31.62, 39.60] & 0.212 [0.196, 0.227] \\
+Pi CPU, 2.4\,GHz & 48.09 [47.49, 48.68] & 0.303 [0.299, 0.307] \\
+Jetson CPU & \textbf{28.40} [26.06, 30.74] & \textbf{0.155} [0.147, 0.163] \\
+\midrule
+Jetson GPU, cuBLAS, confirmation & 38.04 [35.88, 40.19] & \\
+Jetson GPU, cuBLAS, matched & 38.24 [36.55, 39.93] & \\
+Jetson GPU, PyTorch, matched & \textbf{29.41} [28.68, 30.14] & \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Which implementation is cheaper can depend on the energy convention. Total energy charges the idle power drawn while an implementation runs. On the Jetson the CPU takes 17.85\us{} longer per update than the cuBLAS graph. At an idle power of 4.966\,W, the extra runtime adds about 88.6\uJ{} per update. The CPU saves 9.64\uJ{} above idle but costs 79.14\uJ{} more in total energy, and the sign changes in every one of the eight paired blocks. On the Pi, subtracting 2.4\,GHz from 1.5\,GHz gives $-12.57$\uJ{} above idle and $+8.56$\uJ{} total for an update plus an inference (Table~\ref{tab:reversal}). The relevant comparison for a deployment depends on whether the device must remain powered during the work and on the energy drawn after it finishes.
+\begin{table}[tp]
+\centering
+\caption{Paired contrasts, slower minus faster implementation, over eight blocks with nominal 95\% intervals. The Pi column compares one update plus one inference at each clock, and the Jetson column compares one update. Bold marks the reversal: the slower implementation uses less energy above idle but more total energy. The last two rows check the accounting in $\mu$J: the difference between the total and above idle contrasts equals the idle power multiplied by the change in time.}
+\label{tab:reversal}
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcc@{}}
+\toprule
+& Pi: 1.5 $-$ 2.4\,GHz & Jetson: CPU $-$ GPU \\
+\midrule
+Above idle ($\mu$J) & $\mathbf{-12.57}$ [$-16.86$, $-8.28$] & $\mathbf{-9.64}$ [$-13.77$, $-5.51$] \\
+Total ($\mu$J) & $\mathbf{+8.56}$ [4.30, 12.81] & $\mathbf{+79.14}$ [74.01, 84.26] \\
+Time ($\mu$s) & $+16.51$ & $+17.85$ \\
+Total $-$ above idle & 21.13 & 88.78 \\
+Idle power $\times$ time & 21.17 & 88.63 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\para{Framework overhead.}
+Supplementary Fig.~\ref{fig:n1} compares the available software implementations in five matched blocks per workload. PyTorch eager execution was declared the baseline before acquisition. For training, its energy above idle was 1.64 times the reference on the Pi and 5.75 times the reference on the Jetson. The gap was larger for inference on a single sample, at 41.1 and 369 times the corresponding reference, or 8.01\uJ{} [7.53, 8.49] in absolute terms on the Pi. A reference inference is 1{,}152 FLOPs and takes 0.33\us{} on the Jetson and 0.35\us{} on the Pi. PyTorch eager takes 20.0 to 105\us{}, NumPy 3.2 to 3.4\us{} and ONNX Runtime on the Pi 16.4\us{}. The large variation at fixed FLOP count is consistent with substantial framework and dispatch overhead. These ratios apply to a tiny operation and do not establish comparable savings for complete tasks. Eight inferences per CUDA Graph remove most of the eager CUDA cost but leave a factor of 23.1. For a training update of 599{,}168 FLOPs the overhead shrinks: NumPy costs 1.18 times the reference on the Pi and 1.31 times on the Jetson, where the interval includes one.
+
+
+The implementation search selected a cuBLAS graph for GPU training, and the grouping forecast below was frozen from the cuBLAS measurements. A later comparison in 16 fresh blocks tested the CPU against both graph implementations. PyTorch CUDA Graph used 22.9\% less energy above idle, 8.8\% less total energy and 5.4\% less time than the cuBLAS graph, with the same direction in every block. These percentages are geometric means of the 16 paired block ratios, so they differ slightly from ratios of the means in Table~\ref{tab:lb}. Against the CPU it saved 34.2\% total energy. CPU minus PyTorch graph above idle was $-0.94$\uJ{} [$-3.20$, 1.32]. We tested equivalence within 10\% with two one sided tests~\cite{lakens2017}. The margin was derived from the same CPU mean, and accounting for its uncertainty gives a 90\% interval of [0.969, 1.104] for the ratio of graph to CPU energy, so equivalence is not resolved. During PyTorch replay the launching CPU core ran at its nominal clock in 57 to 69\% of samples, against all samples for cuBLAS replay. Attributing the advantage to a particular kernel would require separate kernel timings and host measurements.
+
+\para{Forecasting the effect of submission frequency.}
+Let $q$ be the number of dependent updates in a graph. Increasing $q$ reduces the number of submissions required for the same work. If each submission has an approximately fixed cost, its contribution to time per update should fall as $1/q$:
+\begin{equation}
+ \tau(q)=\alpha+\kappa/q .\label{eq:timing}
+\end{equation}
+The fitted $\kappa$ is the effective cost of a submission, which can include host waiting or gaps between kernels. The test therefore does not assume that these components have been profiled individually. We calibrated Eq.~\eqref{eq:timing} on the reference update at $q=2$, 8 and 32, froze $\alpha=32.031\,\mu$s and $\kappa=4.367\,\mu$s, and then measured $q=4$, 16 and 64 in three new blocks. The forecasts missed the measured slopes by 0.024\us{} on average, 0.07\% of the time per update, against 0.558\us{} for a constant equal to the calibration mean (Fig.~\ref{fig:grouping}a,b). Converted to energy above idle at the calibration's effective power, the frozen time forecast missed by 3.24\uJ, within the 8\uJ{} spread between blocks at one setting.
+\begin{figure*}[!ht]
+\centering
+\includegraphics[width=\textwidth]{figures/ieee_grouping}
+\caption{Time and energy per reference layer update as the number of updates per GPU submission changes (Jetson, 10\,W). (a) Measured time and the forecast fitted at the calibration settings. (b) Absolute error at held out settings for the forecast and a constant baseline. Each point is one block. (c, d) Paired differences between $q=2$ and $q=64$ in the eight blocks of the initial experiment. Table~\ref{tab:grouping-contrast} adds the replication over four further sessions. Positive values favor $q=64$. Dashed lines show the forecasts specified before measurement.}
+\label{fig:grouping}
+\end{figure*}
+
+We then fixed the predicted difference between $q=2$ and $q=64$ and converted it to energy using the effective power in calibration. Eight fresh paired blocks in one session gave 64 loops, all of which passed the checks. The first and final weights matched byte for byte across settings at the same count. Time fell by 6.16\% and total module energy by 6.06\%, with the same direction in every block (Table~\ref{tab:grouping-contrast}). Multiplying the mean effective power by the change in runtime accounts for 12.89\uJ{} of the observed saving in total energy of 12.68\uJ{} per update, leaving a power term of $-0.21$\uJ{}. The gain is consistent with a race to idle: the same sequence finishes sooner and draws module power for less time. Above idle, a sustained shift of one reporting step would move the contrast by roughly 5\uJ{}, and the saving remains unresolved. With the observed variation between blocks, eight blocks detect a saving above idle of 3.5\uJ{} with 80\% power, more than the forecast of 2.44\uJ{}.
+\begin{table}[tp]
+\centering
+\caption{Saving per update from $q=2$ to $q=64$ against the frozen forecast, with nominal 95\% intervals. The initial experiment has eight paired blocks in one session. The replication has three blocks in each of four later sessions, with the interval taken over session means. Bold marks the saving in total energy, the primary outcome, which is positive in both experiments.}
+\label{tab:grouping-contrast}
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrll@{}}
+\toprule
+Saving per update & Forecast & First boot & Replication \\
+\midrule
+Time ($\mu$s) & 2.115 & 2.108 [2.080, 2.135] & 2.102 [2.078, 2.127] \\
+Total ($\mu$J) & 12.95 & \textbf{12.68} [10.16, 15.21] & \textbf{10.49} [6.84, 14.15] \\
+Above idle ($\mu$J) & 2.44 & 2.20 [$-0.35$, 4.76] & $-0.22$ [$-4.07$, 3.63] \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+A second experiment with a frozen protocol repeated the contrast in four later sessions of three blocks each, with the same binary, operands, counts and mode. The primary estimate averages the four session means and takes its interval over sessions. Every one of the 12 blocks saved total energy. The saving in total energy was 10.49\uJ{} per update [6.84, 14.15], or 4.9\% [3.3, 6.6]. The frozen forecast of 12.95\uJ{} lies inside the interval, although the mean is 19\% lower. Time fell by 2.102\us{} per update, within 0.6\% of the forecast, and the session means of the time saving differed by at most 0.015\us{}. The energy saving varied more, from 7.55 to 13.10\uJ{} between sessions. Effective power times the change in runtime gave 12.71 to 13.56\uJ{} in every block, and the shortfall came from power: $q=64$ drew on average 0.051\,W more than $q=2$, a third of one reporting step. Restricted to the three sessions that began after a fresh restart, the saving in total energy is 10.56\uJ{} [3.59, 17.54]. Across both experiments, the timing forecast was within 1\% of the measured change in runtime, grouping reduced total module energy in all 20 paired blocks, and the intervals for energy above idle include zero.
+
+\subsection{Transfer to complete tasks}\label{sec:task}
+We next include work that a layer or model call omits. For the telemetry classifier we measure training and inference from prepared features and inference from raw logs. For the image detector we compare the cost of processing real images with the cost of a model call on synthetic input.
+
+\para{Telemetry classifier.}
+Each training process starts from prepared features, performs 2,800 Adam updates and evaluates the classifier. A training run qualifies if its accuracy differs from 0.9113 by at most 0.005. Each inference process applies the checkpoint to the test windows one at a time, with required prediction agreement of 100\% on CPU and at least 99.9\% on CUDA. We vary the number of complete passes and difference the high and low counts to estimate the marginal energy per pass. The loop forecast comes from a synthetic two layer implementation calibrated in five separate blocks and frozen before the task runs. For training it applies plain gradient descent to two weight matrices without bias terms, with ReLU and cross entropy, on one batch held in memory. For inference it computes the same products on 16 resident inputs. It is therefore not the task's PyTorch module run on synthetic input, and the loop ladder below measures what the differences cost. Table~\ref{tab:t1} compares the three execution paths over eight blocks per board. All 72 inference processes reproduced every checked prediction, and all 24 training processes passed the accuracy gate. Supplementary Section~\ref{app:accept} lists the blocks that were repeated and the rules added during this experiment.
+\begin{table*}[!ht]
+\centering
+\caption{Complete classifier task from prepared features. Energy is in joules, above idle unless marked total, with nominal 95\% intervals over eight blocks per board. The last two columns divide measured loop energy by its frozen synthetic forecast. Bold marks the lowest energy and time in each column and the ratio closest to one.}
+\label{tab:t1}
+\footnotesize
+\setlength{\tabcolsep}{2.1pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lllrrlllll@{}}
+\toprule
+& & \multicolumn{3}{c}{Training process} & Training loop & Inference process & Inference pass & \multicolumn{2}{c}{Measured / forecast} \\
+\cmidrule(lr){3-5}\cmidrule(lr){9-10}
+Device & Processor & Above idle & Total & Time (s) & Above idle & One pass & Per pass & Training & Inference \\
+\midrule
+Pi 5 & CPU & \textbf{7.90} [7.55, 8.25] & \textbf{36.5} & \textbf{16.4} & \textbf{5.55} [5.28, 5.82] & \textbf{1.77} [1.59, 1.96] & 0.289 [0.284, 0.294] & \textbf{4.00} [3.81, 4.19] & 13.7 [13.5, 14.0] \\
+Jetson & CPU & 14.8 [14.7, 14.9] & 130 & 23.2 & 10.2 [10.1, 10.3] & 2.59 [2.55, 2.62] & \textbf{0.211} [0.179, 0.244] & 5.85 [5.80, 5.90] & 3.60 [3.11, 4.17] \\
+Jetson & Eager CUDA & 21.0 [20.8, 21.2] & 162 & 28.3 & 16.2 [16.0, 16.5] & 3.38 [3.35, 3.41] & 0.634 [0.604, 0.665] & 4.37 [4.31, 4.44] & \textbf{2.11} [2.00, 2.21] \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+Two forecasts were fixed before the task runs. The first scales the layer reference of the framework comparison (Supplementary Fig.~\ref{fig:n1}): 2,800 updates on the same processor for training, and 2,040 CPU inferences of the board for both CPU and CUDA inference. Supplementary Table~\ref{tab:taskgap} gives the result. On the Pi, 2,800 updates at 31.88\uJ{} give 89.264\,mJ, against a measured 5.55\,J for classifier training. The value 31.88\uJ{} is the Pi reference row of the framework comparison, which was frozen as the forecast input before the task runs. It is 10.5\% below the confirmed 35.61\uJ{} of Table~\ref{tab:lb} (Welch $p=0.069$). Both executables measured in the same blocks met a 5\% equivalence criterion for training (Table~\ref{tab:reference-checks}), so the difference reflects the session rather than the build. Using 35.61\uJ{} would change the training ratio from 62 to 56. The layer omits the second linear layer, the Adam optimizer and the work performed by the framework, so the ratio measures the distance between two different workloads rather than a removable overhead.
+
+
+The second forecast scales a synthetic implementation of the complete network, measured in a separate five block calibration, to the task's operation count. The real loops consumed 2.1 to 13.7 times the forecast energy above idle (Fig.~\ref{fig:ratios}a). With the calibration held fixed, all six 95\% intervals exceeded the prespecified upper limit of two. With calibration uncertainty included (Supplementary Section~\ref{app:transfer}), four intervals remain wholly above two, and the lower limits for Pi training and Jetson CUDA inference fall to 1.904 and 1.994. The ranking transferred even though the magnitude did not. The Jetson CPU used 6.21\,J less energy above idle per training process than eager CUDA [5.93, 6.50]. It was also cheaper in the training loop, the one pass inference process and the marginal inference pass, so a fixed CPU policy makes the same choice at all four endpoints.
+
+The measurements above start from prepared features. A separate experiment on the Pi measured the complete inference pipeline from cached logs. The pipeline reads the 54 raw logs, cuts them into windows, computes the features and classifies all 9,180 windows one at a time with the same checkpoint. Each block ran three stages in fresh processes at one and three passes over the logs. The first stage only read the files, the second also computed the features, and the third also classified the windows. The marginal cost of one pass is half the difference between the two pass counts, and the cost of a stage is the difference between consecutive stages in the same block. Both stages that computed features reproduced the stored values, and the complete pipeline reproduced all 9,180 predictions. Over eight blocks one pass cost 10.21\,J above idle [8.85, 11.58] and 44.2\,J total. The forecast, fixed before the experiment, scales the measured inference pass of Table~\ref{tab:t1} to 9,180 windows, 1.30\,J. Starting from cached logs, the pipeline used 7.78 times the energy predicted from a measured inference pass [6.89, 8.77], outside the prespecified range. The model step alone cost 1.44\,J [1.06, 1.82], 1.05 times that forecast [0.77, 1.43]. Together, the two ratios show where the missing energy went. As in the other transfer tests, these are geometric means of block ratios. The ratios of mean costs are 7.85 and 1.11. Windowing and feature extraction took 74\% of the energy above idle, reading the files 12\% and the model step 14\%.
+
+\para{YOLO11n detector.}
+The second task places most of its energy in the model. YOLO11n detects objects in COCO val2017 images on the Jetson at 10\,W through three execution paths: PyTorch on one or four CPU threads and TensorRT FP32 on the GPU. Six blocks in one session measured three levels of work for each path. The lowest level is the largest convolution of YOLO11n alone. The middle level is the model call on a synthetic input, without image reading or processing. The highest level is the complete task on images not used in its calibration. Each level ran in fresh processes at two counts, 8 and 64 images on the CPU paths and 16 and 256 on TensorRT. The cost per item is the difference in energy divided by the difference in counts. Each forecast was a fixed function of a lower level measured in the same block and had no fitted parameter. All layer outputs matched a float64 reference within $3.1\times10^{-7}$ relative error, and every task process agreed with the reference detections.
+
+The synthetic model predicted task energy above idle within the factor of two on all three paths, with ratios of 0.97 to 1.09. The task used 0.761, 0.753 and 0.104\,J above idle per additional image on one CPU thread, four CPU threads and TensorRT. The largest convolution, scaled by 13.74, the ratio of all convolution operations to its own, underestimated the task by factors of 1.58, 1.52 and 2.63, with every interval above 1.38. The energy convention still matters. With TensorRT, image reading and processing on the CPU doubled the time per image but added 8.5\% to the energy above idle and 54\% to total energy. The order of the paths predicted by the synthetic model held for total energy in all three pairs. Above idle, the difference between one and four threads was not resolved, 0.008\,J per image [$-0.057$, 0.073], although four threads remained cheaper in total energy by 1.11\,J [0.91, 1.30].
+
+To test whether this accuracy depends on calibration in the same block, we fixed the mean synthetic cost of each path as its forecast. We then measured the task and the synthetic call again in nine blocks across three sessions, each following a separate system restart. The CPU paths processed previously unused images, and all 108 processes passed their checks. Table~\ref{tab:t2} compares both forecasts against the same task observations. Across the three execution paths, the mean paired differences in absolute log error ranged from $-0.003$ to $+0.001$, and all three intervals included zero. On TensorRT the task consumed 1.09 times the frozen forecast above idle but 1.59 [1.54, 1.64] times the forecast in total energy.
+\begin{table}[!t]
+\centering
+\caption{YOLO11n task energy above idle per image divided by two forecasts, on the same nine blocks in three sessions after separate restarts (Jetson, 10\,W). The frozen forecast is the mean synthetic cost from the first detector experiment. The same block forecast repeats the synthetic call in each block. Ratios are geometric means with nominal 95\% intervals. The last column is the mean paired difference in absolute log error, frozen minus same block, so negative values favor the frozen forecast.}
+\label{tab:t2}
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Path & Frozen & Same block & Error difference \\
+\midrule
+CPU, 1 thread & 1.00 [0.99, 1.01] & 1.01 [1.00, 1.01] & $-0.001$ [$-0.009$, 0.008] \\
+CPU, 4 threads & 1.01 [1.00, 1.02] & 1.00 [0.99, 1.02] & $-0.003$ [$-0.011$, 0.005] \\
+TensorRT GPU & 1.09 [1.09, 1.10] & 1.09 [1.08, 1.10] & $+0.001$ [$-0.003$, 0.005] \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\para{Reduced precision.} All tests above used FP32. To test whether lower precision shrinks the model call more than the work around it, we built a TensorRT FP16 engine from the same model and measured it against the FP32 engine in six new blocks after a restart, with the synthetic call and the task at both precisions in every block (Table~\ref{tab:fp16}). Of the 194 engine layers, 191 produced FP16 outputs. On calibration images never used for scoring, FP16 detections agreed with the FP32 reference at 0.993, and every scored FP16 process agreed at 0.990 or above. FP16 lowered the task energy per image by 55\% above idle and by 43\% in total, and the time per image by 36\%. The synthetic call fell further, by 61\% above idle and 54\% in total. The work outside the model call also became faster, from 18.4 to 13.6\,ms per image, but by less than the model call. Its share of task energy therefore grew from 7.3\% to 19.4\% above idle and from 34.9\% to 47.4\% in total. At FP16, the task consumed 1.24 times the synthetic model energy above idle and 1.90 times its total energy, both within the factor of two. Relative to FP32, these task to model ratios increased by factors of 1.15 [1.10, 1.20] and 1.24 [1.21, 1.27]. The FP32 ratios were close to the earlier detector experiments, 1.08 against 1.09 above idle and 1.54 against 1.59 in total. The protocol stated each of these outcomes before acquisition.
+\begin{table}[!t]
+\centering
+\caption{YOLO11n on TensorRT at FP32 and FP16, measured in the same six blocks (Jetson, 10\,W). Costs are per image, from the difference between 256 and 16 images per process. Every task cost interval lies within 2.5\% of its mean. Ratios divide the task cost by the synthetic model call of the same block, as geometric means with nominal 95\% intervals.}
+\label{tab:fp16}
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrcc@{}}
+\toprule
+ & \multicolumn{3}{c}{Task cost per image} & \multicolumn{2}{c}{Task / synthetic} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-6}
+Precision & Above idle & Total & Time & Above idle & Total \\
+\midrule
+FP32 & 103.6\,mJ & 290.9\,mJ & 36.7\,ms & 1.08 [1.07, 1.09] & 1.54 [1.53, 1.55] \\
+FP16 & 46.6\,mJ & 166.2\,mJ & 23.4\,ms & 1.24 [1.20, 1.28] & 1.90 [1.86, 1.94] \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\para{Comparison of the two tasks.}
+Figure~\ref{fig:ratios} places both tasks on one scale. For the detector the model call is most of the work. At FP32, the task used 1.00 to 1.09 times the synthetic cost above idle whether the calibration came from the same block or from a session before a restart. The classifier misses arise at two boundaries. Inside the loops that started from prepared features, the real implementation ran 2.1 to 11.0 times longer than its synthetic counterpart (Supplementary Table~\ref{tab:transfer}). On the Jetson, training took 4.32 times as long on eager CUDA and 5.78 times as long on the CPU. For these two Jetson training paths, effective power stayed within 2\% of calibration, so the extra time accounts for nearly all of their energy gap. On the Pi, power changed as well. Inference took 10.98 times as long at 1.25 times the effective power, giving 13.73 times the energy, and training took 6.74 times as long at 0.59 times the effective power. Relative to the synthetic implementation, the task loop adds a PyTorch DataLoader over shuffled batches, a module with biases, Adam and two host reads per update, each of which synchronizes a CUDA device. Task inference adds an argmax and an indexed store per sample. The task protocol listed these differences before acquisition, expected a ratio above one for that reason and tested only whether it stayed within two. The result shows that a synthetic harness omitting this work underestimates the loop, not that a synthetic model call cannot predict it.
+
+\para{Where the loop energy goes.} To attribute the gap, we measured a ladder of loops between the synthetic calibration and the task loop (Table~\ref{tab:ladder}). Each rung adds one difference to the rung before it, in an order fixed before acquisition. For training the steps are the DataLoader, the module with bias terms, Adam and the host reads. For inference they are the module call, the argmax and the indexed store. Each rung ran in a new process, at equal work for all rungs of a processor, in eight randomized blocks per board, with the measurement design and limits of the task test. An increment is conditional on the steps before it. The top rungs reproduced the frozen model within the quality gate of the task test and agreed with every frozen prediction. Their energy relative to the forecast was between 2\% below and 16\% above the ratios in Supplementary Table~\ref{tab:transfer}.
+
+The DataLoader accounted for 69 to 76\% of the difference between the synthetic and task training rungs on all three processors. It builds each batch by indexing the dataset one row at a time and stacking the rows, which the profile counts as about 510 tensor indexing calls per update. Adam added 12 to 20\%. Host reads added 10\% on CUDA, where each read waits for the device, and about 3\% on the CPUs. On the Pi CPU, the module call accounted for 93\% of the inference gap. The profile places this time in the matrix multiplication with bias that each linear layer issues, 114\us{} per call against 8\us{} for the plain product in the synthetic loop. On the Jetson, the inference gap was spread across the module call, the argmax and the indexed store. Gross power varied by at most 0.14\,W across the rungs of each processor, but power above idle did not stay fixed everywhere. On the two Jetson training paths it stayed within 5\% of the synthetic rung, so those steps cost energy through time. In inference it rose with the module call, by 27\% on the Pi, consistent with the 1.25 of Supplementary Table~\ref{tab:transfer}, by 17\% on the Jetson CPU and by 9\% on CUDA. On the Pi training ladder it fell by 21\%, almost entirely at the DataLoader step. All increments were resolved except the host reads and the indexed store on the Pi CPU.
+
+The ladder also shows a part of the training gap that the listed differences do not explain. The synthetic rung used 1.20 to 1.57 times the calibrated update energy, while in inference it matched the calibration within 2\%. The synthetic calibration fitted slopes over four counts after a warm up, and the ladder runs one loop of fixed length per process. On a logarithmic scale, 12 to 29\% of the training gap therefore lies between the calibration and the synthetic loop.
+
+\begin{table*}[!t]
+\caption{Loop ladder from the synthetic calibration to the task loop. Each step adds one difference to the previous rung. Entries are the paired increment in energy above idle per update or per inference, in $\mu$J, over eight blocks with nominal 95\% intervals, followed by the share of the gap between the synthetic and task rungs. The last rows give each rung over the frozen calibration used by the forecast.}
+\label{tab:ladder}
+\centering
+\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Step & Pi CPU & Jetson CPU & Jetson CUDA \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Training, per update}} \\
+DataLoader & 1296 [1148, 1444] (76\%) & 2111 [2086, 2136] (70\%) & 2970 [2877, 3062] (69\%) \\
+Module with bias terms & 142 [69, 214] (8\%) & 231 [206, 256] (8\%) & 339 [186, 492] (8\%) \\
+Adam & 205 [74, 336] (12\%) & 597 [577, 617] (20\%) & 558 [334, 783] (13\%) \\
+Host reads after every batch & 59 [$-55$, 174] (3\%) & 80 [13, 147] (3\%) & 419 [189, 648] (10\%) \\
+\multicolumn{4}{@{}l}{\emph{Inference, per inference}} \\
+Module call & 132.8 [120.0, 145.7] (93\%) & 38.4 [33.9, 42.8] (53\%) & 75.9 [67.6, 84.1] (41\%) \\
+Argmax & 10.6 [4.9, 16.3] (7\%) & 20.2 [12.0, 28.4] (28\%) & 63.0 [53.2, 72.8] (34\%) \\
+Indexed store & $-0.9$ [$-3.8$, 2.0] ($-1$\%) & 14.1 [3.7, 24.5] (19\%) & 44.5 [32.6, 56.4] (24\%) \\
+\midrule
+Synthetic rung over calibration, update / inference & 1.20 / 1.01 & 1.57 / 1.01 & 1.57 / 1.01 \\
+Task rung over calibration, update / inference & 4.63 / 14.82 & 6.41 / 3.57 & 4.80 / 2.25 \\
+\bottomrule
+\end{tabular*}
+\end{table*} At the boundary of the request, the model step matched its forecast, and reading the files and building windows and features took 86\% of the pipeline energy. The scaled layer reference fell short in every task, by factors of 1.5 to 2.6 for the detector and 62 to 1{,}735 for the classifier, and Supplementary Section~\ref{app:scope} compares prediction errors for running loops and fresh processes. Feature extraction accounts for most of the pipeline energy. The discrepancy in the classifier loops arose during execution on already prepared features.
+\begin{figure*}[!ht]
+\centering
+\includegraphics[width=\textwidth]{figures/transfer_ratios}
+\caption{Transfer of energy forecasts to complete tasks. (a) Points show geometric mean ratios of measured to forecast energy above idle, and lines show nominal 95\% intervals. A ratio of 1 denotes an exact forecast, and shading marks the prespecified agreement range of 0.5 to 2. Classifier intervals hold the synthetic calibration fixed. Including uncertainty from the five calibration blocks leaves four of the six intervals wholly above two (Supplementary Fig.~\ref{fig:transfer}). Both detector calibrations are evaluated on the same nine blocks across three sessions after separate restarts. (b) One pass over 9,180 windows consumed 10.21\,J above idle, compared with a forecast of 1.30\,J. Reading, feature extraction and classification accounted for 12\%, 74\% and 14\% of this energy, averaged over eight blocks.}
+\label{fig:ratios}
+\end{figure*}
+
+\subsection{Processor selection}\label{sec:decide}
+In neither task above did the forecast change the processor. This experiment tests a setting where it does and scores each choice by the decision cost of Eq.~\eqref{eq:decision}.
+
+We calibrated CPU and GPU inference for a square layer of width 192 on the Jetson in 15\,W mode. For a new process, the forecast is the total energy spent outside the loop plus the energy per inference times the requested count. Calibration favored the CPU for small requests because of its smaller startup cost, and the GPU for large requests because of its lower marginal energy. The predicted crossover was 42,253 inferences. Figure~\ref{fig:x1} compares that forecast with 24 paired blocks over four sessions, each following a separate restart. Each block tested seven request sizes on both processors. Each request ran in a new process after the GPU driver had already served a request, and all 336 processes passed their checks. At 32,000 inferences the CPU saved 0.124\,J on average. At 40,000 it cost an extra 0.420\,J. The forecast chose the CPU at both counts and the GPU at the other five. Its mean additional cost relative to always using the GPU was 0.296\,J per seven requests, with a prespecified block interval of [0.141, 0.451]\,J and a retrospective interval over the four boot means of [0.076, 0.516]\,J.
+
+
+The count grid was chosen to distinguish the calibrated rules near their predicted crossovers and contains one count below the crossover fitted on the validation data, 32,730 inferences. For one request at each size, always using the CPU used 8.13\,J more than always using the GPU. An oracle rule, which picks the processor with lower mean measured energy at each count, uses the CPU only at 32,000. The processors selected by the forecast used 0.42\,J more than this oracle, always GPU 0.12\,J and always CPU 8.25\,J. Even the oracle could therefore save only 0.12\,J over always using the GPU on this request mix. The oracle uses the validation outcomes and is therefore optimistic. Leaving out one boot at a time gives the same choices in every fold (Supplementary Section~\ref{app:scope}). The forecast placed the crossover 29\% above the fitted value. The crossover error shows where it switched processors too late, and the paired measurements give the cost of that error.
+
+\para{Prediction error and decision cost.}
+The two criteria can rank forecast rules differently. Table~\ref{tab:errcost} applies four energy rules and one runtime rule, all frozen before the validation data, to the same 336 processes. The loop intercept rule had a slightly lower observed mean absolute percentage error than the primary rule, 11.07\% against 11.46\%. Its processor choices nevertheless consumed more energy in every one of the 24 blocks and in each of the four sessions, by 1.53 to 1.90\,J, an average of 1.73\,J per seven requests [1.45, 2.01] across session means. It kept the CPU through 56,000 inferences, where the GPU was cheaper. The median rule had the lowest error and made the same choices as always using the GPU. Choosing the processor with the shorter predicted runtime made five correct choices and cost 0.956\,J [0.728, 1.184]. This comparison was made after the validation data and is descriptive, and the small difference between the two error estimates carries no inferential weight. It shows why a rule that selects among alternatives should be scored by the energy of its choices.
+
+\para{Why error and cost disagree.} Let a rule predict $\hat E_p(n)=\hat a_p+\hat J_p n$ for processor $p\in\{C,G\}$. It chooses the CPU when $\hat E_C(n)<\hat E_G(n)$, so its predicted crossover is
+\begin{equation}
+ \hat n^{\ast}=\frac{\hat a_G-\hat a_C}{\hat J_C-\hat J_G}.
+ \label{eq:crossover}
+\end{equation}
+A choice depends only on the sign of the predicted difference, whereas the mean absolute percentage error averages the unsigned error of each processor separately. An error shared by both processors raises the prediction error without moving the crossover, while errors of opposite sign move the crossover at little cost in error. At 32,000 inferences, the primary rule overpredicted the pooled measured energy of both processors, by 10\% on the CPU and 19\% on the GPU. The loop intercept rule underpredicted the CPU by 25\% and overpredicted the GPU by 8\%. The two rules share $\hat J_C$ and $\hat J_G$ and differ only in their intercepts. Relative to the primary rule, the loop intercept rule lowered the CPU intercept by 1.157\,J and the GPU intercept by 0.404\,J. In Eq.~\eqref{eq:crossover}, the differential change of 0.754\,J divided by the predicted difference in marginal energy, 45.4\uJ{} per inference, moves the crossover by 16,613 inferences, which is the full shift from 42,253 to 58,866. The same change lowered the error by 0.39 percentage points. The decision cost of a shifted crossover equals the measured energy difference summed over the requests that fall between the true and predicted crossovers, which the error does not weight.
+\begin{table}[!ht]
+\centering
+\caption{Five processor rules frozen before validation, scored on the same 336 processes (Jetson, 15\,W). The first four predict energy. The last chooses the processor with the shorter predicted runtime and is labeled Fastest in Fig.~\ref{fig:x1}b. Error is the mean absolute percentage error in process energy over 14 combinations of processor and size. Fastest predicts runtime, so the energy error does not apply. Cost is Eq.~\eqref{eq:decision} against always GPU for one request at each of seven sizes. The comparison of the two criteria is retrospective. Bold marks the best error and cost.}
+\label{tab:errcost}
+\footnotesize
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+& & Correct choices & & \\
+Rule & Crossover & (of 7) & Error (\%) & Cost (J) \\
+\midrule
+Mean outside loop, primary & 42,253 & 6 & 11.46 & $+0.296$ \\
+Loop intercept & 58,866 & 4 & 11.07 & $+2.027$ \\
+Median outside loop & 30,809 & 6 & \textbf{6.62} & \textbf{0.000} \\
+Direct affine fit & 59,989 & 4 & 11.90 & $+2.027$ \\
+Shortest predicted runtime & 54,448 & 5 & & $+0.956$ \\
+\bottomrule
+\end{tabular*}
+\end{table}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/ieee_x1_crossover}
+\caption{Processor choice across four Jetson boots at 15\,W. (a) CPU minus GPU process energy. The panel shows block means with nominal 95\% intervals, boot means, frozen forecasts and the crossover fitted within each boot. The four forecasts are the energy rules of Table~\ref{tab:errcost}. (b) Excess decision cost relative to always GPU for one request at each of the seven sizes. Thick bars use blocks and thin bars use boot means for the 95\% intervals. Fastest selects the processor with the shorter predicted process runtime at that count. Always CPU lies beyond the axis at $+8.13$\,J. (c) GPU energy outside the loop on the first launch of each boot and on subsequent scored launches.}
+\label{fig:x1}
+\end{figure*}
+
+\para{Request mix and startup state.}
+When would the primary rule help? The seven test counts were weighted equally, and a deployment may see a different mix. Let $w_n$ be the share of all requests at count $n$ on the tested grid. Only two counts change the processor choice, and the estimated extra total energy per request relative to always using the GPU is
+\begin{equation}
+\widehat{\Delta E}=-0.1236\,w_{32{,}000}+0.4195\,w_{40{,}000}\quad\text{J}.
+\label{eq:mix}
+\end{equation}
+The primary rule therefore saves energy only when more than $0.4195/(0.1236+0.4195)=77.2\%$ of the requests at the two sizes where its choice differs from always using the GPU have count 32,000. Fitting the threshold separately for each boot gives 64.4 to 96.1\%. The paired measurements support this reweighting for any distribution over the seven tested sizes under the same startup state, a new process for each request after the GPU driver had already served one. Smaller requests, cold starts or a persistent service could change the answer. Startup state matters directly. The first GPU process after each restart used 5.62 to 5.91\,J outside the loop, against at most 1.76\,J for subsequent processes, and the calibration mean included one such cold start. Excluding it retrospectively shifts the predicted crossover to 31,686. The prespecified median rule, which predicted a crossover of 30,809, avoided this effect. A forecast for fresh processes should therefore record whether the driver has already served a request.
+
+\para{Detector processor choice.}
+The detector also offered a processor choice. Its calibration ran before the transfer experiment, in four blocks in one Jetson session, with each process handling one, eight or 64 images (Supplementary Table~\ref{tab:s1}). All 36 processes agreed with the reference detections. Total energy per additional image was 4.87\,J on one CPU thread, 3.92\,J on four and 0.288\,J with TensorRT. The thread count reproduces the reversal of Table~\ref{tab:reversal} at the process boundary: at 64 images, four threads used 60.3\,J less total energy than one thread [57.3, 63.4] but 3.16\,J more above idle [2.80, 3.52]. The forecast chose TensorRT at all seven specified counts from one to 256. Because the forecast policy coincided with always using TensorRT, the prespecified stopping rule ended the experiment after calibration.
+
+
+\section{Discussion and Limitations}\label{sec:discussion}
+\para{Mechanism.} Grouping changed only how often the host submitted work. The weights, arithmetic and operating state were unchanged, and the saving in total energy followed from the shorter runtime. A change of framework can also alter kernel scheduling and host execution, so the measured difference between PyTorch CUDA Graph and the cuBLAS graph includes both effects. Attributing it to a particular kernel would require separate host and device timings.
+
+\para{Measurement boundary.} The Jetson monitor measures module input power, and the Pi measurements sum the rails reported by its PMIC, so the two boards are measured at different boundaries. Carrier board power and conversion losses at the system input lie outside both. A constant load outside the boundary adds its power multiplied by the difference in runtime to a comparison of total energy. Subtracting idle energy removes that term only if the load is also present during the idle measurement. If the rest of the system drew the same constant power $P$ under both grouping settings, the saving at a wider boundary would be $10.49+2.102P$\uJ{} per update, because the faster setting finishes sooner. A constant peripheral load would therefore increase the saving, while load changes between settings and sensor bias remain unmeasured. No experiment had a simultaneous external meter, so the reported intervals describe repeatability under the recorded conditions and exclude systematic sensor error, and the grouping result is stated for module energy.
+
+\para{Generality.} Each platform is represented by one board. The grouping contrast spans five sessions and the processor experiment four sessions after separate restarts, all on the same Jetson. Two complete tasks were studied. The raw log measurement covers files already in memory and one version of the parsing library. The classifier test set covers four held out conditions, two clock features are constant, and temperature is informative about the temperature sweep family. Other workload mixes would require new calibration and new tests.
+
+\para{Persistent services.} Each processor test launched a fresh process, so the GPU paid its startup cost on every request, and that cost set the crossover. A persistent service pays startup once. Its per request intercepts then reduce to launch and synchronization costs. In the calibration, the median energy outside the loop was 1.63\,J for the GPU and 0.23\,J for the CPU, so removing startup would move the crossover toward smaller requests. Equation~\eqref{eq:decision} applies unchanged with $E_p(n)$ measured on a warm process, and the same paired design scores the forecast.
+
+\para{Reduced precision.} The classifier and the processor experiments were not repeated at reduced precision. A lower GPU marginal energy would move a processor crossover toward smaller requests, which we did not measure. INT8 requires a calibration set and was not tested.
+
+\para{An evaluation procedure.} The experiments suggest a procedure that another laboratory can apply to its own forecasts. Fix the electrical boundary and decide whether the budget covers a loop, a process or a service. Measure startup and input preparation when the request pays for them. Freeze each forecast and its candidate choices before test data are collected. Measure every candidate on the same held out requests at matched output quality. Report the error in predicted joules and the excess joules spent by the selected policy against a fixed policy, and state the request weights, the startup state and the electrical boundary.
+
+\section{Conclusion}\label{sec:conclusion}
+A confirmed layer measurement gives an attainable energy cost for a specified update or inference. A forecast from the running loop predicted that fewer CUDA Graph submissions would save total module energy at fixed work, and the saving replicated across sessions. Transfer to a complete task required measuring the work around the model. For YOLO11n, a synthetic model call predicted energy above idle within 9\% on three execution paths, even when calibrated before a system restart. At FP16 the model call shrank more than the work around it, and the same forecast missed by more. For the telemetry classifier, synthetic runs underestimated the real loops. Within the measured loops, most of the difference came from the PyTorch DataLoader in training and from the linear layer call in Pi inference. Processing raw logs added a larger cost before inference began. Near a processor crossover, the processors selected by the frozen forecast used more energy than always using the GPU. On seven equally weighted request sizes, each served by a fresh process, a rule with nearly the same prediction error selected processors that used 1.73\,J more. A forecast that selects among alternatives should therefore be evaluated by the measured energy of its choices on the same requests, not only by its prediction error.
+
+% Reproducibility statement to be added with the repository link.
+
+\bibliographystyle{IEEEtran}
+\bibliography{reference}
+
+\clearpage
+\onecolumn
+\begin{center}{\Large\bfseries Supplementary Material}\end{center}
+\noindent Section, table, figure and equation numbers with the prefix S refer to this supplementary material. Numbers without the prefix refer to the main paper.
+\setcounter{section}{0}\setcounter{table}{0}\setcounter{figure}{0}\setcounter{equation}{0}
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\theequation}{S\arabic{equation}}
+\renewcommand{\theHsection}{S\arabic{section}}
+\renewcommand{\theHtable}{S\arabic{table}}
+\renewcommand{\theHfigure}{S\arabic{figure}}
+\renewcommand{\theHequation}{S\arabic{equation}}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}\renewcommand{\textfraction}{0.07}\renewcommand{\floatpagefraction}{0.75}
+\renewcommand{\dbltopfraction}{0.9}\renewcommand{\dblfloatpagefraction}{0.75}\setcounter{topnumber}{4}\setcounter{dbltopnumber}{3}\setcounter{totalnumber}{6}
+
+\section{Measurement Resolution}\label{app:resolution}
+The Jetson input monitor reports current in steps of 8\,mA, or approximately 0.155\,W at the measured voltage. Repeated operations lengthen the observation window, but a power offset sustained throughout a run can still affect its slope. Figure~\ref{fig:measurement} shows two limits of an operation measurement. For the convolution, a fixed cost inside the timing window changes the ratio of energy to count as the run gets longer, while the fitted slope estimates the incremental energy directly. For the smaller kernels, the power increment can be only a few reporting steps above idle, and block slopes can vary substantially. A new experiment therefore needs a pilot estimate of variability at its intended operating state. On the Pi, one accepted block at 1.5\,GHz had a training slope of 47.1\uJ{}, against 32.3 to 35.8\uJ{} in the other seven, with higher core rail power at the same clock. It passed every quality check and is included in the estimate. Supplementary Section~\ref{app:checks} reports sensitivity to window placement and the integration rule, and Table~\ref{tab:reference-checks} in Supplementary Section~\ref{app:budget} gives independent inference, executable and arithmetic checks.
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.91\textwidth]{figures/measurement_checks}
+\caption{Estimation and uncertainty of Jetson energy measurements. (a) Each solid line connects four runs from one block of a YOLOv8n convolution experiment, three blocks from one session. Energy above idle divided by the update count increases with run duration. Each dashed line gives the marginal energy estimated from all four counts in that block. (b) Each point shows one kernel in one session. The vertical axis gives the nominal 95\% interval half width as a percentage of the mean block slope, and both axes are logarithmic. The dotted line marks one power reporting step.}
+\label{fig:measurement}
+\end{figure}
+
+\section{From Measurement to a Task Budget}\label{app:budget}
+Table~\ref{tab:reference-checks} summarizes independent checks on numerical work, the choice of executable and the use of loop measurements to forecast a fresh process.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{Supporting checks of the reference measurements.}
+\label{tab:reference-checks}
+{\renewcommand{\arraystretch}{1.25}%
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{.19\textwidth}>{\raggedright\arraybackslash}p{.24\textwidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Check & Design & Finding \\
+\midrule
+Inference repeatability & Jetson CPU, four threads, eight fresh blocks & Per inference: \textbf{0.155\uJ{} above idle}, 1.801\uJ{} total and 0.331\us{}. \\
+Agreement between builds & Pi, eight paired blocks per operation & Training met the 5\% equivalence criterion under the amended core rail check. Inference remained unresolved. \\
+Arithmetic probe & Four paired blocks per board & On the Jetson, the reference GPU update used \textbf{2.87 times} the energy above idle of the register arithmetic probe [2.80, 2.95]. \\
+Process energy prediction & Width 192 inference, 36 validation processes & Mean absolute percentage error was \textbf{7.81\%} with the loop alone, \textbf{6.29\%} after adding energy outside the loop and \textbf{5.25\%} for a direct affine fit. \\
+\bottomrule
+\end{tabularx}}
+\par\smallskip\raggedright\footnotesize Note: The Pi builds also differed in warm up and operation count selection. The arithmetic probe omits matrix accesses and the weight update.
+\end{table}
+
+The initial Jetson experiment measured 37.0\uJ{} [31.4, 42.7] for one GPU update plus one CPU inference over three confirmation blocks. Combining the two CPU operations in Table~\ref{tab:lb} gives 28.56\uJ{} [26.22, 30.89]. The update and inference estimates come from independent confirmations. The two values refer to different software configurations and are not comparable. On the Pi, the initial search value was 34.2\uJ{}. The eight block confirmation gives 35.82\uJ{} [31.82, 39.82] at 1.5\,GHz and 48.39\uJ{} [47.80, 48.99] at 2.4\,GHz.
+
+The reference pairs a matrix training operation with a vector inference operation. That pair has a defined workload mix of one each. A service executing thousands of inferences per training update has a different mix. For a specified pair of counts the reference energy can be scaled accordingly, provided the same operation, state and boundary apply. A budget for an entire service must also account for startup, data handling, other layers and time spent idle. Section~\ref{sec:task} measures this discrepancy for the complete classifier.
+
+\section{The Implementation Search}\label{app:search}
+The search compared processors, libraries, thread counts, GPU grouping and clock frequency on the reference layer, and host waiting on a YOLOv8n convolution, before any confirmation (Table~\ref{tab:search}). Most comparisons were decided by the lowest energy above idle within a processor. The GPU grouping was decided by time per update at identical weights, and the last column states the basis for each row. The selected implementations were then measured on fresh blocks: eight for Jetson training on the CPU and on the cuBLAS graph, eight for Jetson CPU inference and eight paired blocks on the Pi at each frequency. A later comparison in 16 blocks added PyTorch CUDA Graph for GPU training (Section~\ref{sec:fixed}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Implementations compared in the search. Values are comparable only within a row. The last column gives the retained implementation and the basis of the choice.}
+\label{tab:search}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}LLL@{}}
+\toprule
+Comparison & Result & Retained, basis \\
+\midrule
+Jetson inference: CPU OpenBLAS, GPU library call, sequential GPU kernel & \textbf{0.178}, 4.45 and 0.347\uJ{} above idle & CPU OpenBLAS, four pinned threads, lowest energy \\
+Pi: OpenBLAS against handwritten FMA loops & Loops cost 5.5 (training) and 1.7 (inference) times more & OpenBLAS, lowest energy \\
+Pi: OpenBLAS with 1, 2 or 4 threads & Observed estimates differed by at most 1\% & One thread, the simplest of near equal estimates \\
+Jetson GPU training: $q=8$ against $q=2$ updates per graph & $q=8$ shorter by 1.67\us{} per update [1.61, 1.74], identical weights & cuBLAS graph, $q=8$, time per update \\
+Jetson YOLOv8n convolution training: spinning against blocking host wait & 105.12 and 105.12\,mJ & Either, no observed difference \\
+Pi clock: 1.5 against 2.4\,GHz & Objectives disagree (Table~\ref{tab:reversal}) & Both reported \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Calibration Uncertainty in Transfer}\label{app:transfer}
+Supplementary Table~\ref{tab:taskgap} compares each classifier task with the scaled layer reference of Section~\ref{sec:task}.
+\begin{table}[!htbp]
+\centering
+\caption{Classifier task energy above idle divided by the scaled layer reference, fixed in advance. Training covers 2,800 updates and inference one pass over 2,040 windows. Ratios are geometric means over eight blocks per board, with nominal 95\% intervals conditional on the fixed denominator. Bold marks the smallest ratio for each endpoint.}
+\label{tab:taskgap}
+\footnotesize
+\begin{tabular}{llrr}
+\toprule
+Execution path & Endpoint & Scaled layer energy (mJ) & Measured task / scaled layer \\
+\midrule
+Pi CPU & Training & 89.264 & \textbf{62.1} [59.2, 65.1] \\
+Pi CPU & Inference & 0.408 & 708.3 [696.2, 720.5] \\
+Jetson CPU & Training & 79.940 & 127.7 [126.6, 128.8] \\
+Jetson CPU & Inference & 0.365 & \textbf{570.9} [492.8, 661.5] \\
+Jetson CUDA & Training & 111.020 & 146.2 [144.2, 148.3] \\
+Jetson CUDA & Inference & 0.365 & 1,734.6 [1,651.1, 1,822.2] \\
+\bottomrule
+\end{tabular}
+\end{table}
+Table~\ref{tab:transfer} reports task to synthetic ratios for the complete classifier. Each board contributed eight task blocks. The independent calibration used five blocks. The energy and time columns resample the two experiments independently and retain the pairing between energy and time within each experiment. The final column uses a log scale approximation for the ratio, with Welch degrees of freedom. The sensitivity analysis was prespecified, and the log scale approximation was chosen after data collection. The approximation matters mainly for Pi training, where the five calibration blocks vary substantially. Figure~\ref{fig:transfer} shows both sets of intervals.
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/task_transfer}
+\caption{Effect of calibration uncertainty on classifier energy forecasts. Points show measured to forecast ratios of energy above idle for 2,800 training updates or one inference pass over 2,040 windows. All six nominal 95\% intervals lie above 2 when calibration is held fixed. Including uncertainty from the five calibration blocks leaves four intervals wholly above 2. The other two have lower limits of 1.904 and 1.994.}
+\label{fig:transfer}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{Classifier loop measurements divided by synthetic model measurements on the same processor. Energy and time are ratios of arithmetic means, and effective power is their quotient, with 95\% percentile intervals from 20{,}000 resamples of the eight task blocks and the five calibration blocks. The last column gives measured over forecast energy with an interval that includes calibration uncertainty. Bold marks the two intervals that reach the agreement range.}
+\label{tab:transfer}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Processor & Operation & Energy above idle & Time & Effective power & Measured / forecast \\
+\midrule
+Pi CPU & Update & 4.00 [2.59, 5.94] & 6.74 [6.63, 6.89] & 0.594 [0.386, 0.874] & 3.997 \textbf{[1.904, 8.392]} \\
+Pi CPU & Inference & 13.73 [13.09, 14.40] & 10.98 [10.81, 11.13] & 1.251 [1.207, 1.297] & 13.731 [12.755, 14.782] \\
+Jetson CPU & Update & 5.85 [5.74, 5.97] & 5.78 [5.67, 5.90] & 1.012 [1.010, 1.014] & 5.851 [5.683, 6.024] \\
+Jetson CUDA & Update & 4.38 [4.14, 4.65] & 4.32 [4.22, 4.41] & 1.014 [0.974, 1.065] & 4.375 [4.008, 4.775] \\
+Jetson CPU & Inference & 3.65 [3.21, 4.15] & 2.81 [2.51, 3.15] & 1.300 [1.195, 1.394] & 3.602 [3.085, 4.204] \\
+Jetson CUDA & Inference & 2.11 [2.01, 2.20] & 2.10 [1.99, 2.20] & 1.005 [0.996, 1.017] & 2.105 \textbf{[1.994, 2.221]} \\
+\bottomrule
+\end{tabular*}
+\end{table}
+\section{Platform and Numerical Checks}\label{app:checks}
+The Jetson grouping runs sampled module power every 100\,ms. The commanded grouping was checked against the achieved update count divided by the number of graph launches. The first and last weights had to match FP64 reference matrices within relative norm tolerances of $10^{-5}$ and $10^{-4}$, respectively. At matched counts the first and last weights also had to agree byte for byte between grouping settings. The Pi paired frequency comparison used four run lengths (4, 8, 12 and 20 seconds) for updates and inferences at both frequencies in every block.
+
+In the archived sensitivity analysis, moving either integration edge by one sampling interval changed a fitted slope by at most 0.39\%. Replacing trapezoidal integration with mean sampled power times duration changed it by at most 0.26\%. Forcing the intercept to zero had larger effects, including changes of 6.9\% and 15.5\% in two Jetson CPU training slopes. The primary estimator therefore includes an intercept.
+
+\para{Timing sensitivity of the processor comparison.} We repeated the analysis of Section~\ref{sec:decide} after moving the launch and exit timestamps of all 336 processes 100\,ms earlier or later on the recorded Jetson module power trace. This retrospective check kept the duration of each window and every processor choice fixed. At the recorded timestamps the reintegrated process energies matched the archived values within $4\times10^{-15}$\,J. For one request at each of the seven sizes, the primary rule used 0.296\,J more total energy than always using the GPU, averaged over 24 blocks in four sessions. The difference was 0.352\,J with earlier windows and 0.242\,J with later windows. The loop intercept rule used 1.731\,J more than the primary rule at the recorded timestamps, 1.797\,J with earlier windows and 1.668\,J with later windows, and it used more in every block under all three alignments. The check addresses a common alignment offset of one sampling interval. It does not bound arbitrary timestamp error or the accuracy of the sensor.
+
+\section{Prediction Error by Setting}\label{app:scope}
+Figure~\ref{fig:scope} compares three prediction settings using error relative to measured energy, $100\lvert\widehat E-E\rvert/E$, averaged over validation observations within each setting. This retrospective comparison uses the forecasts recorded for the individual experiments. The transfer tests themselves were scored as ratios against a factor of two (Fig.~\ref{fig:ratios}). Timing error, the error in the location of a crossover, and the energy cost of choosing a processor answer different questions and keep their original units in the main text.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.91\textwidth]{figures/forecast_scope}
+\caption{Mean absolute percentage error (MAPE) in predicted energy, using measured energy as denominator. Blue marks the primary forecast and orange the alternatives. (a) Circles give Jetson results and squares give Pi results. Each comparator is named beside its markers. (b) Each estimate uses the same 36 fresh processes. (c) Each estimate averages eight block errors for one path. Blue uses the synthetic two layer implementation and orange the scaled layer reference. CPU and CUDA labels without Pi denote Jetson. A forecast too low by a factor $R$ has error $1-1/R$, so errors approach 100\% as $R$ grows. The top axis marks $R=2$ and $R=10$. The scaled layer is too low by factors of 62 to 1{,}735 (Table~\ref{tab:taskgap}). The panels have separate scales. Panel (a) is logarithmic.}
+\label{fig:scope}
+\end{figure}
+
+On the running CPU loop, an affine count model gave errors of 0.99\% on the Pi and 3.62\% on the Jetson for unseen counts, and 1.77\% and 2.59\% in three later sessions after separate restarts. For unseen widths, the width model beat FLOP scaling on both devices. Linear interpolation, however, gave 1.12\% on the Pi against 1.93\% for the width model. For a fresh process, adding energy spent outside the loop reduced error from 7.81\% to 6.29\%. Fitting total process energy directly gave 5.25\%. Both examples show the value of a simple comparator in a validation experiment.
+
+The complete classifier changed the executed work even inside the loop. Across its six paths the synthetic model gave errors of 52.4 to 92.7\%, versus 98.4 to 99.9\% for the scaled layer. On the detector the synthetic model erred by 0.8 to 7.8\% per block and the scaled layer by 34 to 62\%. The forecasts frozen before a restart erred by 0.8 to 8.5\%. A single accuracy figure for energy prediction depends on the error denominator and on how settings are aggregated, so we report each setting separately. The experiments differ in workload, hardware coverage and accounting for idle power, and they do not establish a universal ordering by scope.
+
+For the processor experiment we also checked the oracle rule of Section~\ref{sec:decide} by leaving out one boot at a time. In each of the four folds, the three remaining boots chose the CPU only at 32,000 inferences and the GPU at every larger count. Applied to the omitted boot, this rule saved 0.019 to 0.196\,J per seven requests relative to always using the GPU. The opportunity of about 0.12\,J was therefore stable across boots. This is an analysis of existing trials, not a prospectively deployed policy.
+
+\section{Quality Rules and Protocol Amendments}\label{app:accept}
+All scored blocks passed the final acceptance criteria of their experiment. The idle reference could drift by at most 0.10\,W between the windows before and after a block, power samples could be separated by at most the stated gap, and the junction temperature had to stay below 60\,$^{\circ}$C. CPU workloads had to run at the nominal clock in at least 95\% of samples. Numerical outputs were checked against FP64 references, classifier predictions against the stored checkpoint and detections against reference detections matched by class with an intersection over union of at least 0.9. A block that failed a rule was repeated once, as each protocol specified.
+
+Some rules were added during the experiments, after data had been inspected. Table~\ref{tab:amend} lists every such amendment, together with changes to the software environment made before any scored data. Each amendment was dated and recorded before the affected blocks were acquired again, and the endpoints, forecasts and decision rules never changed. Excluded blocks are reported as sensitivity analyses.
+\begin{table}[!htbp]
+\centering
+\caption{Protocol amendments and the data entering each estimate. Timing states whether a change was adopted before any scored data or after data had been inspected.}
+\label{tab:amend}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{.15\textwidth}LL>{\raggedright\arraybackslash}p{.10\textwidth}L@{}}
+\toprule
+Experiment & Event & Rule or change & Timing & Data used \\
+\midrule
+Agreement between builds, Pi training & Blocks 2 and 4 of the first run carried CPU load from outside the test and passed the idle drift rule & Core rail rule: mean core rail at most 0.60\,W in each idle window and every run within 0.15\,W of the block median & After inspection & Training repeated in eight new blocks under the added rule. Archived minus fixed count build 0.10\uJ{} with 90\% interval [$-0.63$, 0.84], inside the $\pm1.78$\uJ{} margin. Substituting the attempt that the added rule rejected gives $-0.21$\uJ{} [$-0.87$, 0.44], also inside. The first run gives 0.79\uJ{} [$-12.32$, 13.90], unresolved \\
+Classifier task, Pi & Blocks 7 and 8 carried outside load during the processes and passed the original rules & Core rail rule above applied to every block & After inspection & Blocks 7 and 8 repeated. Including the originals gives ratios of 4.67 [3.18, 6.87] for training and 14.7 [13.0, 16.6] for inference \\
+Classifier task, Jetson & An operating system package update ran while block 5 was measured and was followed by a restart. CUDA and PyTorch were unchanged & All eight blocks measured again on the updated system. Software versions recorded and checked at every launch & After inspection & Blocks 1 to 4 before the update are not scored. Between the first four blocks in each state, energy above idle differed by $-1.5$ to $+6.9$\% \\
+Classifier task, Jetson & Background load on cores 1 to 3 in the first repeat passed the 10\% load limit but raised idle power & At least one idle window per block with cores 1 to 3 at or below 3\% & After inspection & Eight blocks acquired in a further run under the added rule \\
+Raw log pipeline & The feature check failed in the unscored smoke block. A newer parser rounded timestamps differently & Parsing library fixed at the version that reproduces the stored features & Before scored data & All eight blocks \\
+Detector calibration & The CPU runtime aborted in 10\,W mode, and the image layout differed from the stored dataset & PyTorch replaced the CPU runtime, and the image layout was corrected & Before scored data & All four blocks \\
+Grouping replication & One of four sessions followed another experiment, 10.6 hours after a restart & None & Reported & All 12 blocks. Excluding that session gives 10.56\uJ{} [3.59, 17.54] \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Framework Comparison}\label{app:framework}
+Supplementary Fig.~\ref{fig:n1} shows the framework comparison summarized in Section~\ref{sec:fixed}.
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/ieee_n1_gap}
+\caption{Energy per operation of the reference and of standard implementations, measured in the same five blocks, on a logarithmic scale. Filled markers show arithmetic mean energy above idle with nominal 95\% intervals, grey points the block slopes, and open diamonds mean total energy. Red marks PyTorch eager execution, the declared baseline for each board and operation. Dashed lines mark the matched CPU reference. Each panel states the paired baseline gap. Only layer implementations are shown.}
+\label{fig:n1}
+\end{figure}
+
+\section{Detector Processor Calibration}\label{app:detcal}
+Supplementary Table~\ref{tab:s1} gives the calibration of the three detector execution paths described in Section~\ref{sec:decide}.
+\begin{table}[!htbp]
+\centering
+\caption{YOLO11n calibration, four blocks in one Jetson session at 10\,W. Upper panel: mean total energy per process at each image count. Lower panel: fitted intercepts and slopes from 12 processes per path. The intercept is extrapolated to zero images. Bold marks the lowest value in each column.}
+\label{tab:s1}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+& \multicolumn{3}{c}{Measured total energy (J)} \\
+Path & 1 image & 8 images & 64 images \\
+\midrule
+PyTorch CPU, 1 thread & 31.17 & 66.10 & 338.37 \\
+PyTorch CPU, 4 threads & 30.83 & 59.08 & 278.04 \\
+TensorRT GPU & \textbf{26.01} & \textbf{28.27} & \textbf{44.25} \\
+\bottomrule
+\end{tabular*}
+
+\smallskip
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Total energy} & \multicolumn{2}{c}{Process time} \\
+Path & Intercept (J) & J/image & Intercept (s) & s/image \\
+\midrule
+PyTorch CPU, 1 thread & 26.7 & 4.87 & 4.78 & 0.833 \\
+PyTorch CPU, 4 threads & 27.3 & 3.92 & 4.87 & 0.632 \\
+TensorRT GPU & \textbf{25.8} & \textbf{0.288} & \textbf{4.60} & \textbf{0.0373} \\
+\bottomrule
+\end{tabular*}
+
+\end{table}
+
+
+\end{document}

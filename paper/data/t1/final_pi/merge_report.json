@@ -1,0 +1,153 @@
+{
+ "device": "pi",
+ "scored": {
+  "block_01": {
+   "folder": "first",
+   "attempt": "attempt_01",
+   "external_load": {
+    "idle_core_W": [
+     0.41064171555555556,
+     0.4256065577777778
+    ],
+    "trial_core_median_W": 0.8769624241807774,
+    "trial_core_max_deviation_W": 0.03616955590221016,
+    "limits": {
+     "idle_core_max_W": 0.6,
+     "trial_core_spread_W": 0.15
+    }
+   }
+  },
+  "block_02": {
+   "folder": "first",
+   "attempt": "attempt_01",
+   "external_load": {
+    "idle_core_W": [
+     0.4238625311111111,
+     0.4271062577777778
+    ],
+    "trial_core_median_W": 0.8808059616168531,
+    "trial_core_max_deviation_W": 0.04868419018828163,
+    "limits": {
+     "idle_core_max_W": 0.6,
+     "trial_core_spread_W": 0.15
+    }
+   }
+  },
+  "block_03": {
+   "folder": "first",
+   "attempt": "attempt_01",
+   "external_load": {
+    "idle_core_W": [
+     0.42371224,
+     0.4299007266666667
+    ],
+    "trial_core_median_W": 0.8794468927679718,
+    "trial_core_max_deviation_W": 0.0482953372124163,
+    "limits": {
+     "idle_core_max_W": 0.6,
+     "trial_core_spread_W": 0.15
+    }
+   }
+  },
+  "block_04": {
+   "folder": "first",
+   "attempt": "attempt_02",
+   "external_load": {
+    "idle_core_W": [
+     0.4078461666666667,
+     0.4192700222222222
+    ],
+    "trial_core_median_W": 0.8778278611972334,
+    "trial_core_max_deviation_W": 0.04397563897501122,
+    "limits": {
+     "idle_core_max_W": 0.6,
+     "trial_core_spread_W": 0.15
+    }
+   }
+  },
+  "block_05": {
+   "folder": "first",
+   "attempt": "attempt_01",
+   "external_load": {
+    "idle_core_W": [
+     0.4165367688888889,
+     0.42426542666666667
+    ],
+    "trial_core_median_W": 0.9031122701545531,
+    "trial_core_max_deviation_W": 0.06033538195579535,
+    "limits": {
+     "idle_core_max_W": 0.6,
+     "trial_core_spread_W": 0.15
+    }
+   }
+  },
+  "block_06": {
+   "folder": "first",
+   "attempt": "attempt_01",
+   "external_load": {
+    "idle_core_W": [
+     0.4230606622222222,
+     0.4269483577777778
+    ],
+    "trial_core_median_W": 0.8890657443989114,
+    "trial_core_max_deviation_W": 0.06983182773224472,
+    "limits": {
+     "idle_core_max_W": 0.6,
+     "trial_core_spread_W": 0.15
+    }
+   }
+  },
+  "block_07": {
+   "folder": "a2",
+   "attempt": "attempt_01",
+   "external_load": {
+    "idle_core_W": [
+     0.40919618888888887,
+     0.42196098
+    ],
+    "trial_core_median_W": 0.8690860492386175,
+    "trial_core_max_deviation_W": 0.06112457701639529,
+    "limits": {
+     "idle_core_max_W": 0.6,
+     "trial_core_spread_W": 0.15
+    }
+   }
+  },
+  "block_08": {
+   "folder": "a2",
+   "attempt": "attempt_01",
+   "external_load": {
+    "idle_core_W": [
+     0.4191171111111111,
+     0.42573052222222224
+    ],
+    "trial_core_median_W": 0.8772864349378594,
+    "trial_core_max_deviation_W": 0.039537514692460585,
+    "limits": {
+     "idle_core_max_W": 0.6,
+     "trial_core_spread_W": 0.15
+    }
+   }
+  }
+ },
+ "not_scored": [
+  {
+   "folder": "first",
+   "block": "block_04",
+   "attempt": "attempt_01",
+   "reason": "KeyboardInterrupt: signal 1"
+  },
+  {
+   "folder": "first",
+   "block": "block_07",
+   "attempt": "attempt_01",
+   "reason": "external load rule: Trial core rail deviates 0.214 W from the block median: load from outside the test"
+  },
+  {
+   "folder": "first",
+   "block": "block_08",
+   "attempt": "attempt_01",
+   "reason": "external load rule: Trial core rail deviates 0.290 W from the block median: load from outside the test"
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+{
+  "frozen_utc": "2026-11-18",
+  "source": "N1 framework campaigns (paper v37, Table tab:n1): net energy per operation in uJ, five blocks, same machinery, PyTorch one thread, Jetson 10 W, Pi 1.5 GHz",
+  "task": {"updates_per_training": 2800, "epochs": 100, "batches_per_epoch": 28, "windows_per_pass": 2040},
+  "reference_uJ": {
+    "jetson": {"train_cpu": 28.55, "train_cuda": 39.65, "infer_cpu": 0.179},
+    "pi": {"train_cpu": 31.88, "infer_cpu": 0.200}
+  },
+  "full_model_uJ": {
+    "jetson": {"train_cpu": 623.1, "train_cuda": 1326.0, "infer_cpu": 28.38, "infer_cuda": 147.5},
+    "pi": {"train_cpu": 495.1, "infer_cpu": 10.32}
+  },
+  "forecasts": {
+    "F1_floor": "Net energy of each training loop is at least 2800 x the reference update of its processor, and net energy per pass at least 2040 x the CPU reference inference of its device. Reported as the task gap, measured over floor.",
+    "F2_scale": "Training loop net energy per update and net energy per inference match the N1 full model rows of the same processor within a factor of two: the 95% interval of the measured over forecast ratio lies in [0.5, 2]. Forecast values: jetson train_cpu 1.7447 J, train_cuda 3.7128 J, infer_cpu 57.90 mJ per pass, infer_cuda 300.9 mJ per pass; pi train_cpu 1.3863 J, infer_cpu 21.05 mJ per pass.",
+    "F3_ranking": "On the Jetson the CPU uses less net energy than CUDA for the complete task in all four primary endpoints: training process, training loop, one shot inference process, inference per pass. Decision per endpoint from the paired block contrast CPU minus CUDA: confirmed if its 95% interval lies below 0, refuted if above 0, unresolved otherwise."
+  },
+  "scale_bounds": [0.5, 2.0]
+}

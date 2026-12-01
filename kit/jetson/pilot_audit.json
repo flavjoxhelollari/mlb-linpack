@@ -1,0 +1,41 @@
+{
+  "status": "complete_pilot",
+  "scope": "one exploratory block at native Jetson VDD_IN boundary",
+  "trials": 8,
+  "idle": {
+    "pre_anchor_ns": 22683292064983,
+    "pre_idle_W": 4.965791150442478,
+    "post_anchor_ns": 23338845357449,
+    "post_idle_W": 4.965911504424779,
+    "absolute_drift_W": 0.00012035398230025862,
+    "fixed_shared_idle_W": 4.9658513274336284,
+    "within_historical_idle_drift_limit": true
+  },
+  "slopes": {
+    "cpu_1t": {
+      "net_uJ_per_update": 24.798907928219634,
+      "gross_uJ_per_update": 268.2300886376684,
+      "time_us_per_update": 49.02117291584015,
+      "fixed_idle_net_uJ_per_update": 24.79823204119011,
+      "one_reporting_step_uJ_per_update": 7.598281801955222
+    },
+    "gpu": {
+      "net_uJ_per_update": 40.570700670571505,
+      "gross_uJ_per_update": 202.27042250111953,
+      "time_us_per_update": 32.56221380081177,
+      "fixed_idle_net_uJ_per_update": 40.571309874180784,
+      "one_reporting_step_uJ_per_update": 5.047143139125824
+    }
+  },
+  "cpu_minus_gpu": {
+    "net_uJ_per_update": -15.77179274235187,
+    "gross_uJ_per_update": 65.95966613654889,
+    "time_us_per_update": 16.458959115028378,
+    "fixed_idle_net_uJ_per_update": -15.773077832990673
+  },
+  "trials_failing_historical_half_rule": [],
+  "archive_sha256": "ba021e5b1b7adca40235d87b875e36453d5601074e71e5b4def0ea842ca70e5f",
+  "max_active_gap_s": 0.108629716,
+  "max_active_junction_C": 41.906,
+  "verification": "Recomputed from raw telemetry; checked markers, launch counts, and recorded numerical tolerances."
+}

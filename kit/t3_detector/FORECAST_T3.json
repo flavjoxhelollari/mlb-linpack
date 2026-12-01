@@ -1,0 +1,14 @@
+{
+ "note": "Frozen 2026-11-24 before any T3 data. Synthetic cost per inference from the T2 campaign (six blocks, one boot, 2026-11-24 05:58 UTC), means over blocks. These are the independent forecasts of the task cost per image.",
+ "source": {"experiment": "T2", "boot_id": "19fb0840-9fce-4b9e-8ee6-ccf17d5352f4",
+            "trials_csv_sha256": "00ca014b5bd49eb0a444606a58771560dae3d6fe65bdeca68326c70fd1795329"},
+ "synthetic_per_inference": {
+  "cpu1": {"net_J": 0.7598604413713572, "gross_J": 4.9864003024526635, "time_s": 0.8273986783273809},
+  "cpu4": {"net_J": 0.7742325369514279, "gross_J": 3.9549861026307633, "time_s": 0.6226887811071429},
+  "gpu":  {"net_J": 0.09558480174633349, "gross_J": 0.18846017703640738, "time_s": 0.01818202947986111}
+ },
+ "t2_references_sha256": {
+  "layer_reference.npy": "ad2740b562b0c0cf9e7c127fcf0bb4f51410008559c971fb5fecfc899b9cd5b7",
+  "synthetic_reference.npy": "c1a792a86407b34dd98e23798475961b134ce04844ac7b26faab314890965275"
+ }
+}

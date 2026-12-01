@@ -1,0 +1,18 @@
+series,workload,operation,flops,pJ_per_flop,note
+jetson_gpu,EXP006,training,599168,71.4,GPU ladder harness
+jetson_gpu,EXP006,inference,1152,3864.9,GPU ladder harness
+pi5_cpu,EXP006,training,599168,80.8,OpenBLAS; EXP006 from confirmation
+pi5_cpu,EXP006,inference,1152,262.2,OpenBLAS; EXP006 from confirmation
+jetson_gpu,MLP 256,training,67305472,13.1,GPU ladder harness
+jetson_gpu,MLP 256,inference,131072,120.86,GPU ladder harness
+pi5_cpu,MLP 256,training,67305472,93.11,OpenBLAS; EXP006 from confirmation
+pi5_cpu,MLP 256,inference,131072,219.3,OpenBLAS; EXP006 from confirmation
+jetson_gpu,MLP 1024,training,1076101120,12.5,GPU ladder harness
+jetson_gpu,MLP 1024,inference,2097152,311.6,GPU ladder harness
+pi5_cpu,MLP 1024,training,1076101120,85.94,OpenBLAS; EXP006 from confirmation
+pi5_cpu,MLP 1024,inference,2097152,1122.0,OpenBLAS; EXP006 from confirmation
+jetson_gpu,YOLOv8n,training,5900403200,17.8,GPU ladder harness
+jetson_gpu,YOLOv8n,inference,184320000,13.86,GPU ladder harness
+pi5_cpu,YOLOv8n,training,5900403200,111.9,OpenBLAS; EXP006 from confirmation
+pi5_cpu,YOLOv8n,inference,184320000,114.3,OpenBLAS; EXP006 from confirmation
+jetson_cpu,EXP006,inference,1152,154.5,historical CPU inference estimate

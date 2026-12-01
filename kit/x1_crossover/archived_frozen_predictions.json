@@ -1,0 +1,81 @@
+{
+  "reference_sha256": "ca91bb3135dbc5a1b2d9d0e4073c15253d67ed8bca9a6d82a54c2454a6c990e4",
+  "calibration_sha256": "9fb2052cc7aa0857b5fe3e5483d327a8b62400edb7ac1cea3a6ddeb049c5beec",
+  "models": {
+    "cpu": {
+      "archived_gross_J_per_inference": 0.00010718907555906667,
+      "measured_boundary_J": 0.19981876031721807,
+      "affine_energy": [
+        -0.6795988611120585,
+        0.00010600569971965353
+      ],
+      "affine_time": [
+        -0.03702113707142818,
+        1.798952223846726e-05
+      ]
+    },
+    "gpu": {
+      "archived_gross_J_per_inference": 6.182863212236723e-05,
+      "measured_boundary_J": 2.1164350397173255,
+      "affine_energy": [
+        2.0590222292565503,
+        6.0353704776417446e-05
+      ],
+      "affine_time": [
+        0.43882383235714295,
+        9.250110146205356e-06
+      ]
+    }
+  },
+  "predictions": [
+    {
+      "processor": "cpu",
+      "count": 96000,
+      "reference_plus_boundary_J": 10.489970013987618,
+      "reference_only_J": 10.2901512536704,
+      "affine_task_J": 9.49694831197468,
+      "affine_task_time_s": 1.6899729978214288
+    },
+    {
+      "processor": "cpu",
+      "count": 288000,
+      "reference_plus_boundary_J": 31.07027252132842,
+      "reference_only_J": 30.870453761011202,
+      "affine_task_J": 29.85004265814816,
+      "affine_task_time_s": 5.143961267607143
+    },
+    {
+      "processor": "cpu",
+      "count": 576000,
+      "reference_plus_boundary_J": 61.940726282339625,
+      "reference_only_J": 61.740907522022404,
+      "affine_task_J": 60.37968417740838,
+      "affine_task_time_s": 10.324943672285713
+    },
+    {
+      "processor": "gpu",
+      "count": 96000,
+      "reference_plus_boundary_J": 8.05198372346458,
+      "reference_only_J": 5.935548683747254,
+      "affine_task_J": 7.852977887792625,
+      "affine_task_time_s": 1.326834406392857
+    },
+    {
+      "processor": "gpu",
+      "count": 288000,
+      "reference_plus_boundary_J": 19.923081090959087,
+      "reference_only_J": 17.806646051241763,
+      "affine_task_J": 19.440889204864774,
+      "affine_task_time_s": 3.1028555544642855
+    },
+    {
+      "processor": "gpu",
+      "count": 576000,
+      "reference_plus_boundary_J": 37.72972714220085,
+      "reference_only_J": 35.61329210248353,
+      "affine_task_J": 36.822756180473,
+      "affine_task_time_s": 5.766887276571428
+    }
+  ],
+  "frozen_utc": "2026-11-14T23:52:30.863408+00:00"
+}

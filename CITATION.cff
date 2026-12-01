@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this code or data, please cite it as below."
+title: "MLB Linpack: Testing Energy Forecasts for Edge AI Workloads"
+authors:
+  - family-names: Xhelollari
+    given-names: Flavjo
+    affiliation: Fordham University
+  - family-names: Chen
+    given-names: Juntao
+    affiliation: Fordham University
+repository-code: "https://github.com/flavjoxhelollari/mlb-linpack"
+date-released: 2026-12-01
+type: software

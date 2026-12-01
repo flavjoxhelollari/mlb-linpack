@@ -1,0 +1,72 @@
+{
+  "model": "Raspberry Pi 5 Model B Rev 1.1",
+  "phase": "campaign",
+  "order": [
+    [
+      1500000,
+      2400000
+    ],
+    [
+      2400000,
+      1500000
+    ],
+    [
+      1500000,
+      2400000
+    ]
+  ],
+  "targets_s": [
+    4,
+    8,
+    12,
+    20
+  ],
+  "pairs": "openblas:1:0@train,openblas:1:0@infer",
+  "rail_names": [
+    "0V8_AON",
+    "0V8_SW",
+    "1V1_SYS",
+    "1V8_SYS",
+    "3V3_ADC",
+    "3V3_DAC",
+    "3V3_SYS",
+    "3V7_WL_SW",
+    "DDR_VDD2",
+    "DDR_VDDQ",
+    "HDMI",
+    "VDD_CORE"
+  ],
+  "source_hashes": {
+    "e4_cpu_bench_pi5.cpp": "d4980941f9c43461632e9852c11847bc8eff23384f58a6bc931debf2a01612e6",
+    "campaign_pi5.py": "4aac7cf3cccf8b5a5c1987acdfeebc6607f22eeeef7f80dbdd3308d0b216ebce",
+    "pmic_logger.py": "cf9b1add6bea3ab16e8dc96f72e9d4a5cf26e900bc8d8baa6650d4b8c0017c0b",
+    "analyze_pi5.py": "f4f9561cdb83c04f774a1bc4eeedd9241e122d5dc07f4364813aeea53b01472e",
+    "validate_outputs.py": "f3cb8b3e276207eb1f4dd32fc8412e14b118f57e2921939f67158d351aaf2ff0"
+  },
+  "operand_hashes": {
+    "X.f32le.bin": "6fcdc9ed7570e0e5a30cc2f7b62c51627fc79e92ac9ed9e34ebb26bc7e11485e",
+    "Y.f32le.bin": "cfc6c1ef560a9c53172054dfbf01358d73b8209f852116e58fe59de07701a27f",
+    "W0.f32le.bin": "013ee2f7fd80cdac3d056009d23c629990a46e5431c478cf9e472329db2c604b",
+    "W_infer.f32le.bin": "cfcbc8d793bc598716cc8ad02d91894ea5c4a8e1a6bd0db397706211c10a93f5",
+    "X_infer_bank.f32le.bin": "bacd3a02f5a88fd25dd22a9b470d01253eb2df4c1d0b6910543bb84086b48774",
+    "eta_eff.f32le.bin": "503eaa851ba8295078b7662b53dba9018868b95b18cf93a8b691e5d787bb5b35"
+  },
+  "binary_sha256": "c3db2526ff84a8cfb862bfb1600577e1cf0413514d22ce568ea247a68e16dc59",
+  "build": [
+    "g++",
+    "-O3",
+    "-std=c++17",
+    "-mcpu=native",
+    "/home/flavjo/MLB_EXP006_CPU/src/e4_cpu_bench_pi5.cpp",
+    "-o",
+    "/home/flavjo/MLB_EXP006_CPU/results/exp006_pi_matched_campaign_20261113T173135076537Z/e4_cpu_bench_pi5",
+    "-lopenblas"
+  ],
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0\nCopyright (C) 2024 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+  "linked_libraries": "linux-vdso.so.1 (0x00007ffed6658000)\n\tlibopenblas.so.0 => /lib/aarch64-linux-gnu/libopenblas.so.0 (0x00007ffed5380000)\n\tlibstdc++.so.6 => /lib/aarch64-linux-gnu/libstdc++.so.6 (0x00007ffed5110000)\n\tlibgcc_s.so.1 => /lib/aarch64-linux-gnu/libgcc_s.so.1 (0x00007ffed50d0000)\n\tlibc.so.6 => /lib/aarch64-linux-gnu/libc.so.6 (0x00007ffed4f00000)\n\tlibm.so.6 => /lib/aarch64-linux-gnu/libm.so.6 (0x00007ffed4e50000)\n\tlibgfortran.so.5 => /lib/aarch64-linux-gnu/libgfortran.so.5 (0x00007ffed4cc0000)\n\t/lib/ld-linux-aarch64.so.1 (0x00007ffed6620000)",
+  "boot_id": "5d263d6e-eb42-44dd-aa54-d63fd222f1d2",
+  "reference": "Per frequency, per operation, interpolated pre and post idle windows",
+  "common_reference_sensitivity": "Constant mean of all four idle anchors within each block and operation",
+  "max_gap_s": 1,
+  "min_fraction_active_clock_within_2pct": 0.95
+}

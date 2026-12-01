@@ -1,0 +1,192 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{sfmath}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,calc,decorations.pathreplacing,shapes.geometric}
+
+\definecolor{navy}{HTML}{1F3A5A}
+\definecolor{teal}{HTML}{1B7A99}
+\definecolor{tealL}{HTML}{D5EAF1}
+\definecolor{orng}{HTML}{D0752F}
+\definecolor{orngL}{HTML}{FBE6D6}
+\definecolor{green}{HTML}{2E8B57}
+\definecolor{greenL}{HTML}{DDF0E4}
+\definecolor{purp}{HTML}{6A4C9C}
+\definecolor{purpL}{HTML}{ECE5F6}
+\definecolor{ink}{HTML}{1E1E1E}
+\definecolor{grey}{HTML}{6B757D}
+\definecolor{rule}{HTML}{CBD2D7}
+\definecolor{pcb}{HTML}{2F4F4F}
+
+\newcommand{\fs}[1]{\fontsize{#1}{#1pt}\selectfont}
+\tikzset{
+  flow/.style={-{Latex[length=2.4mm,width=2mm]}, line width=1.1pt, color=navy!70},
+  sflow/.style={-{Latex[length=1.6mm,width=1.3mm]}, line width=0.7pt, color=grey},
+  mod/.style={rounded corners=6pt, line width=0.9pt},
+  lab/.style={font=\fs{6.6}, text=grey, align=center},
+  blab/.style={font=\fs{7}\bfseries, text=ink, align=center},
+  neuron/.style={circle, minimum size=5pt, inner sep=0pt, line width=0.5pt},
+}
+% module frame with colored title tab
+\newcommand{\module}[6]{% x0 y0 x1 y1 color title
+  \draw[mod, draw=#5, fill=#5!5] (#1,#2) rectangle (#3,#4);
+  \fill[#5, rounded corners=6pt] (#1,#4) rectangle (#3,#4-0.48);
+  \fill[#5] (#1,#4-0.25) rectangle (#3,#4-0.48);
+  \node[font=\fs{8}\bfseries, text=white] at ({(#1+#3)/2},#4-0.24) {#6};
+}
+% padlock
+\newcommand{\lock}[2]{%
+  \begin{scope}[shift={(#1,#2)}, scale=0.5]
+    \draw[white, line width=1.1pt] (-0.18,0.05) -- (-0.18,0.28) arc (180:0:0.18) -- (0.18,0.05);
+    \fill[white, rounded corners=1pt] (-0.3,-0.3) rectangle (0.3,0.08);
+    \fill[purp] (0,-0.11) circle (0.06);
+  \end{scope}}
+% chip
+\newcommand{\chip}[4]{% x y label color
+  \begin{scope}[shift={(#1,#2)}]
+    \foreach \i in {-0.18,0,0.18} {\draw[#4!70, line width=0.6pt] (\i,0.3) -- (\i,0.38); \draw[#4!70, line width=0.6pt] (\i,-0.3) -- (\i,-0.38);
+                                   \draw[#4!70, line width=0.6pt] (0.3,\i) -- (0.38,\i); \draw[#4!70, line width=0.6pt] (-0.3,\i) -- (-0.38,\i);}
+    \fill[#4, rounded corners=1.5pt] (-0.3,-0.3) rectangle (0.3,0.3);
+    \node[font=\fs{5.8}\bfseries, text=white] at (0,0) {#3};
+  \end{scope}}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+
+%======================== (a) reference operation
+\module{0}{0}{3.75}{6.0}{teal}{(a) Operation definition}
+% small network 4-6-3
+\foreach \i in {1,...,4} \node[neuron, draw=teal, fill=white] (a\i) at (0.55,{4.95-0.42*\i}) {};
+\foreach \j in {1,...,6} \node[neuron, draw=teal, fill=tealL] (b\j) at (1.65,{5.2-0.42*\j}) {};
+\foreach \k in {1,...,3} \node[neuron, draw=grey, fill=white] (c\k) at (2.75,{4.75-0.42*\k}) {};
+\foreach \i in {1,...,4} \foreach \j in {1,...,6} \draw[teal, line width=0.45pt, opacity=0.75] (a\i) -- (b\j);
+\foreach \j in {1,...,6} \foreach \k in {1,...,3} \draw[grey!60, line width=0.3pt] (b\j) -- (c\k);
+\foreach \i in {1,...,4} \node[neuron, draw=teal, fill=white] at (a\i) {};
+\foreach \j in {1,...,6} \node[neuron, draw=teal, fill=tealL] at (b\j) {};
+\foreach \k in {1,...,3} \node[neuron, draw=grey, fill=white] at (c\k) {};
+\draw[decorate, decoration={brace, amplitude=3pt, mirror}, teal, line width=0.6pt] (0.5,2.38) -- (1.7,2.38);
+\node[font=\fs{6.2}\bfseries, text=teal] at (1.1,2.08) {largest linear layer};
+\node[lab] at (3.2,3.2) {model};
+% matrix block
+\draw[sflow] (1.1,1.85) -- (1.1,1.55);
+\fill[tealL] (0.45,0.55) rectangle (1.75,1.45);
+\draw[teal, line width=0.6pt] (0.45,0.55) rectangle (1.75,1.45);
+\foreach \x in {0.71,0.97,1.23,1.49} \draw[teal!50, line width=0.3pt] (\x,0.55) -- (\x,1.45);
+\foreach \y in {0.85,1.15} \draw[teal!50, line width=0.3pt] (0.45,\y) -- (1.75,\y);
+\node[font=\fs{7}, text=ink] at (1.1,0.32) {$W\in\mathbb{R}^{D\times H}$};
+\node[blab, anchor=west] at (2.0,1.25) {training step};
+\node[lab, anchor=west] at (2.0,0.98) {batch of $B$};
+\node[blab, anchor=west] at (2.0,0.62) {inference};
+\node[lab, anchor=west] at (2.0,0.35) {single input};
+
+\draw[flow] (3.85,3.0) -- (4.35,3.0);
+
+%======================== (b) on-device measurement
+\module{4.45}{0}{9.75}{6.0}{orng}{(b) Energy measurement}
+% board
+\fill[pcb, rounded corners=3pt] (4.75,3.05) rectangle (6.85,5.15);
+\foreach \y in {3.3,3.55,...,4.9} \draw[white, opacity=0.08, line width=0.4pt] (4.8,\y) -- (6.8,\y);
+\chip{5.3}{4.55}{CPU}{teal}
+\chip{6.3}{4.55}{GPU}{green}
+% power monitor
+\fill[orng, rounded corners=1.5pt] (5.0,3.25) rectangle (6.6,3.75);
+\node[font=\fs{5.8}\bfseries, text=white] at (5.8,3.5) {power monitor};
+\node[lab] at (5.8,2.8) {Jetson Orin NX\\Raspberry Pi 5};
+% workload runner loop icon
+\draw[orng, line width=0.9pt, -{Latex[length=1.6mm]}] (5.8,1.85) ++(160:0.38) arc (160:-160:0.38);
+\node[font=\fs{7}\bfseries, text=orng] at (5.8,1.85) {$\times N$};
+\node[lab] at (5.8,1.18) {$N$ operations per run,\\counts randomized per block};
+\draw[sflow] (5.8,2.3) -- (5.8,2.62);
+% power trace
+\draw[sflow] (6.95,4.1) -- (7.35,4.1);
+\begin{scope}[shift={(7.45,3.35)}]
+  \fill[orngL] (0.45,0.12) -- (0.45,1.2) -- (1.75,1.2) -- (1.75,0.12) -- cycle;
+  \draw[orng, line width=0.85pt] (0,0.3) -- (0.4,0.3) -- (0.45,1.2) -- (0.62,1.12) -- (0.8,1.22) -- (1.0,1.15) -- (1.2,1.23) -- (1.4,1.13) -- (1.6,1.2) -- (1.75,1.2) -- (1.8,0.3) -- (2.2,0.3);
+  \draw[grey, dashed, line width=0.45pt] (0,0.3) -- (2.2,0.3);
+  \draw[grey, line width=0.45pt, -{Latex[length=1mm]}] (0,0.12) -- (2.25,0.12);
+  \node[font=\fs{5.8}, text=grey, anchor=south] at (2.0,0.3) {idle};
+  \node[font=\fs{6.4}, text=ink] at (1.1,0.72) {$\int P\,dt$};
+\end{scope}
+\node[lab] at (8.55,3.1) {power trace};
+% slope
+\draw[sflow] (8.55,2.85) -- (8.55,2.5);
+\begin{scope}[shift={(7.55,0.75)}]
+  \draw[grey, line width=0.45pt, -{Latex[length=1mm]}] (0,0) -- (1.7,0);
+  \draw[grey, line width=0.45pt, -{Latex[length=1mm]}] (0,0) -- (0,1.5);
+  \draw[orng, line width=0.9pt] (0.1,0.25) -- (1.5,1.2);
+  \foreach \x/\y in {0.4/0.454, 0.75/0.692, 1.1/0.929, 1.42/1.146} \fill[orng] (\x,\y) circle (1.4pt);
+  \draw[ink, line width=0.5pt] (1.1,0.929) -- (1.42,0.929) -- (1.42,1.146);
+  \node[font=\fs{7}\bfseries, text=ink, anchor=west] at (1.45,1.03) {$J$};
+  \node[font=\fs{5.8}, text=grey, anchor=west] at (1.72,0) {$N$};
+  \node[font=\fs{5.8}, text=grey, anchor=east] at (0,1.4) {$E$};
+\end{scope}
+\node[lab] at (8.3,0.33) {marginal energy\\$J=\partial E/\partial N$};
+\draw[sflow] (6.35,1.85) -- (7.45,1.4);
+
+\draw[flow] (9.85,3.0) -- (10.35,3.0);
+
+%======================== (c) frozen forecast rules
+\module{10.45}{0}{14.0}{6.0}{purp}{\hspace{0.35cm}(c) Energy prediction}
+\lock{10.66}{5.76}
+% rule 1: grouping
+\node[blab, anchor=west] at (10.65,5.15) {CUDA Graph grouping};
+\foreach \i in {0,...,7} \fill[purp!65] ({10.75+0.33*\i},4.47) rectangle ++(0.24,0.3);
+\draw[decorate, decoration={brace, amplitude=2.5pt}, purp, line width=0.6pt] (10.73,4.83) -- (12.04,4.83);
+\draw[decorate, decoration={brace, amplitude=2.5pt}, purp, line width=0.6pt] (12.05,4.83) -- (13.36,4.83);
+\node[lab, anchor=west] at (10.65,4.28) {$q$ updates per submission};
+% rule 2: complete task
+\node[blab, anchor=west] at (10.65,3.62) {end to end inference};
+\foreach \n/\x/\c in {read/10.75/grey!45, prep/11.5/grey!45, model/12.25/purp, post/13.0/grey!45}
+  {\fill[\c, rounded corners=1.5pt] (\x,2.95) rectangle ++(0.62,0.4);
+   \node[font=\fs{5.6}\bfseries, text=white] at (\x+0.31,3.15) {\n};}
+\foreach \x in {11.37,12.12,12.87} \draw[grey, line width=0.5pt, -{Latex[length=0.8mm]}] (\x,3.15) -- (\x+0.13,3.15);
+\node[lab, anchor=west] at (10.65,2.7) {profiled on synthetic input};
+% rule 3: processor choice
+\node[blab, anchor=west] at (10.65,2.05) {processor selection};
+\chip{11.15}{1.25}{CPU}{teal}
+\chip{13.35}{1.25}{GPU}{green}
+\node[diamond, draw=purp, fill=white, line width=0.7pt, inner sep=1.2pt, font=\fs{5.6}\bfseries, text=purp] (dm) at (12.25,1.25) {$\min\hat E$};
+\draw[sflow] (dm.west) -- (11.6,1.25);
+\draw[sflow] (dm.east) -- (12.9,1.25);
+\node[lab, anchor=west] at (10.65,0.45) {lowest predicted energy};
+
+\draw[flow] (14.1,3.0) -- (14.6,3.0);
+
+%======================== (d) prospective evaluation
+\module{14.7}{0}{18.25}{6.0}{green}{(d) Validation}
+% fresh randomized blocks
+\node[blab, anchor=west] at (14.9,5.15) {held out runs};
+\foreach \r/\ord in {0/{2,4,1,3},1/{3,1,4,2},2/{1,3,2,4}} {
+  \foreach \o [count=\cc from 0] in \ord {
+  \fill[green!25, rounded corners=1pt] ({14.95+0.48*\cc},{4.65-0.3*\r}) rectangle ++(0.4,0.22);
+  \node[font=\fs{5}, text=green!50!black] at ({15.15+0.48*\cc},{4.76-0.3*\r}) {\o};}}
+\node[lab, anchor=west] at (14.9,3.72) {new sessions, random order};
+% forecast vs measured
+\node[blab, anchor=west] at (14.9,3.25) {predicted vs measured};
+\fill[green!10] (14.95,2.15) rectangle (17.9,2.8);
+\draw[grey, line width=0.4pt] (14.95,2.15) -- (17.9,2.15);
+\fill[purp!55] (15.3,2.15) rectangle ++(0.42,0.5);
+\fill[green!70!black] (15.85,2.15) rectangle ++(0.42,0.52);
+\fill[purp!55] (16.65,2.15) rectangle ++(0.42,0.22);
+\fill[green!70!black] (17.2,2.15) rectangle ++(0.42,0.6);
+\fill[purp!55] (15.02,2.9) rectangle ++(0.14,0.1); \node[font=\fs{5.4}, text=grey, anchor=west] at (15.17,2.95) {predicted};
+\fill[green!70!black] (16.15,2.9) rectangle ++(0.14,0.1); \node[font=\fs{5.4}, text=grey, anchor=west] at (16.3,2.95) {measured};
+\node[font=\fs{5.6}, text=grey] at (15.78,1.98) {accurate};
+\node[font=\fs{5.6}, text=grey] at (17.13,1.98) {underestimate};
+% decision cost
+\node[blab, anchor=west] at (14.9,1.45) {decision cost};
+\fill[green!10] (14.95,0.5) rectangle (17.9,1.3);
+\draw[grey, line width=0.45pt] (14.95,0.5) -- (17.9,0.5);
+\fill[purp!55] (15.45,0.5) rectangle (15.95,1.15);
+\fill[green!70!black] (16.75,0.5) rectangle (17.25,0.8);
+\draw[grey, dashed, line width=0.5pt] (15.95,0.8) -- (16.75,0.8);
+\draw[grey, dotted, line width=0.5pt] (15.95,1.15) -- (16.2,1.15);
+\draw[ink, line width=0.6pt, {Latex[length=0.9mm]}-{Latex[length=0.9mm]}] (16.2,0.81) -- (16.2,1.14);
+\node[font=\fs{6.4}\bfseries, text=ink, anchor=west] at (16.25,0.985) {$\Delta$};
+\node[font=\fs{5.6}, text=grey] at (15.7,0.35) {forecast policy};
+\node[font=\fs{5.6}, text=grey] at (17.0,0.35) {fixed policy};
+
+\end{tikzpicture}
+\end{document}

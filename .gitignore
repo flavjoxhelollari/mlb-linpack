@@ -1,0 +1,12 @@
+build/
+__pycache__/
+*.pyc
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.pdf
+paper/figures/*.aux
+paper/figures/*.log
+.DS_Store
