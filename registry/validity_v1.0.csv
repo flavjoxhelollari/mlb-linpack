@@ -1,0 +1,7 @@
+entries,implementation,operation,outputs_checked,all_finite,componentwise_max,componentwise_valid,normwise_max,normwise_below_hpl_default_16,archive,link
+"J-U-CPU, J-U-CPU-C1",ref_cpu_train,update,64,True,0.00844,True,0.00228,True,data/raw/c1_graph_comparison/MLB_C1_jetson_train_results.tar.gz,"same executable as the confirmation, by SHA256"
+"J-U-GPU-CUBLAS, J-U-GPU-CUBLAS-C1",ref_gpu_train,update,64,True,0.00267,True,0.000837,True,data/raw/c1_graph_comparison/MLB_C1_jetson_train_results.tar.gz,"same executable as the confirmation, by SHA256"
+J-U-GPU-TORCHGRAPH-C1,torch_graph_train,update,64,True,0.0029,True,0.00112,True,data/raw/c1_graph_comparison/MLB_C1_jetson_train_results.tar.gz,runs of the entry
+J-I-CPU,ref_cpu_infer,inference,32,True,0.104,True,0.0161,True,data/raw/e2_inference_repeatability/MLB_E2_jetson_infer_results.tar.gz,runs of the entry
+P-U-1.5,ref_archived_train,update,36,True,0.00844,True,0.00228,True,data/raw/b1_build_agreement/MLB_B1_pi_train_results.tar.gz,"archived Pi executable at 1.5 GHz, by SHA256"
+P-I-1.5,ref_archived_infer,inference,32,True,0.104,True,0.0161,True,data/raw/b1_build_agreement/MLB_B1_pi_infer_results.tar.gz,"archived Pi executable at 1.5 GHz, by SHA256"

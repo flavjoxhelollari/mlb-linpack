@@ -52,6 +52,15 @@ Every value printed matches the paper. The processor table and the timing check 
 the raw `VDD_IN` power traces, and at the recorded timestamps they reproduce every archived process energy
 to within 4e-15 J.
 
+## Reference table
+
+[`registry/`](registry/README.md) holds a versioned table of the measured energy of the reference
+operations on both boards: one update, one inference and their sum, above idle and in total, at each
+board's onboard monitor. Every value is regenerated from the archives by
+`python3 -I registry/build_registry.py`, and `python3 -I registry/validity/residual_check.py` checks all
+292 stored outputs behind it against FP64. The table records attainable costs of specific implementations.
+Which entry becomes a program lower bound depends on decisions listed in the registry README.
+
 ## Repository layout
 
 ```
@@ -62,6 +71,7 @@ to within 4e-15 J.
 ├── kit/                      experiment kit that ran on the boards (runners, workers, protocols)
 ├── data/raw/                 final raw archive of every experiment, one folder per experiment
 ├── paper/                    LaTeX source, bibliography, figures and the scripts that draw them
+├── registry/                 versioned reference table of the operation energies, with validity checks
 └── docs/                     method figure and the experiment index
 ```
 
