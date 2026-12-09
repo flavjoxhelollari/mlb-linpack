@@ -58,6 +58,9 @@ def main():
         a.errorbar(x, m, yerr=h, fmt="o", ms=3.0, color=RED, capsize=1.6, lw=0.9, zorder=4)
         bm = [np.mean([energy[bl, n, "cpu"] - energy[bl, n, "gpu"] for bl in blocks if bl[0] == s]) for s in boots]
         a.scatter(np.full(4, x + 1.6), bm, s=5, facecolor="white", edgecolor=GREY, lw=0.6, zorder=3)
+        if n in (32000, 40000):  # the two counts where the primary rule differs from always GPU
+            a.annotate(f"{m:+.3f} J", (x, m), xytext=(5, -9) if m < 0 else (-4, 7), textcoords="offset points",
+                       ha="left" if m < 0 else "right", fontsize=5.5, color=RED, zorder=6)
     per_boot = summary["boot_level"]["crossover_by_boot"]
     a.axhline(0, color=INK, lw=0.55, zorder=1)
     a.plot(np.array(per_boot) / 1000, np.zeros(4), "|", color=RED, ms=7, mew=1.0, zorder=5)

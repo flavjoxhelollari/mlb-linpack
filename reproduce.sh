@@ -3,15 +3,15 @@
 #
 #   bash reproduce.sh            writes everything under build/reproduce
 #
-# Needs Python 3.10 or newer. The processor table and the timing check use the standard library only.
-# The loop ladder analysis also uses only the standard library. Nothing here needs the boards.
+# Needs Python 3.10 or newer. Every step uses the standard library only, except the Kria clock pair replay,
+# which needs numpy. Nothing here needs the boards.
 set -euo pipefail
 cd "$(dirname "$0")"
 work=build/reproduce
 rm -rf "$work"
-mkdir -p "$work"/{x1,l1,t4}
+mkdir -p "$work"/{x1,l1,t4,k5,d1}
 
-extract() {   # extract ARCHIVE... into DIR
+extract() {   # extract DIR ARCHIVE...
     local dir=$1; shift
     for archive in "$@"; do tar -xzf "$archive" -C "$dir"; done
 }
@@ -23,19 +23,34 @@ for i in 1 2 3 4; do
 done
 extract "$work/l1" data/raw/l1_loop_ladder/MLB_L1_pi_results.tar.gz data/raw/l1_loop_ladder/MLB_L1_jetson_results.tar.gz
 extract "$work/t4" data/raw/t4_fp16_detector/MLB_T4_session.tar.gz
+extract "$work/k5" data/raw/k1_kria/k5_kria_experiment.tar.gz
+extract "$work/d1" data/raw/d1_dataloader/MLB_D1_pi_results.tar.gz data/raw/d1_dataloader/MLB_D1_jetson_results.tar.gz
 
-echo "== Processor selection, Table X (Section V-C)"
-python3 -I analysis/reproduce_processor_table.py "$work/x1" | tee "$work/processor_table.txt"
+echo "== Software changes at fixed work (Section 5.1)"
+echo "-- Kria KV260 clock pair, 0.67 against 1.33 GHz, K1 (Supplementary Table S2)"
+python3 -I kit/kria/replay_k1.py data/raw/k1_kria/k1_kria_campaign_20261202T233731Z.tar.gz | tee "$work/kria_clock.txt"
 echo
-echo "== Timing sensitivity of the processor comparison (supplement)"
-python3 -I analysis/x1_timing_shift_check.py "$work/x1" | tee "$work/timing_shift.txt"
+echo "-- Kria KV260, one request every 10 s, K5 (Fig. 3, Supplementary Section S4)"
+python3 -I analysis/kria_k5_summary.py "$work/k5" | tee "$work/kria_periodic.txt"
 echo
-echo "== Classifier loop ladder, Table IX (Section V-B)"
+echo "== Transfer to complete tasks (Section 5.2)"
+echo "-- Classifier loop ladder (Fig. 5, Supplementary Table S3)"
 python3 kit/l1_loop_ladder/analyze_l1.py "$work/l1/MLB_L1_pi" "$work/l1/MLB_L1_jetson" --out "$work/l1/out" \
     | tee "$work/loop_ladder.txt"
 echo
-echo "== YOLO11n at FP32 and FP16, Table VIII (Section V-B)"
+echo "-- Replacing the DataLoader (Supplementary Table S4)"
+python3 kit/d1_dataloader/analyze_d1.py "$work/d1/MLB_D1_pi" "$work/d1/MLB_D1_jetson" --out "$work/d1/out" \
+    | tee "$work/dataloader.txt"
+echo
+echo "-- YOLO11n at FP32 and FP16 (Table 7)"
 python3 kit/t4_fp16/analyze_t4.py "$work/t4/MLB_T4_fp16/trials.csv" "$work/t4/t4_result.json" \
     | tee "$work/fp16.txt"
+echo
+echo "== Processor selection (Section 5.3)"
+echo "-- Rules scored by prediction error and decision cost (Table 8)"
+python3 -I analysis/reproduce_processor_table.py "$work/x1" | tee "$work/processor_table.txt"
+echo
+echo "-- Timing sensitivity of the processor comparison (Supplementary Section S7)"
+python3 -I analysis/x1_timing_shift_check.py "$work/x1" | tee "$work/timing_shift.txt"
 echo
 echo "Outputs are in $work"

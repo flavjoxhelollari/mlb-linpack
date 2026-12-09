@@ -1,8 +1,8 @@
 # Internal-sensor reference table, version 1.0
 
 **Status: registered, not accepted.** These are the measured energies of the reference operations on each
-board, at each board's onboard power monitor. They are attainable costs of specific implementations. They
-become a program lower bound only after the program has agreed on the workload, the energy convention, the
+board, at each board's onboard power monitor. They are attainable costs of specific implementations. An entry
+becomes a lower bound for a study only after that study fixes the workload, the energy convention, the
 electrical boundary, the precision policy, the validity rule and the uncertainty convention (see
 [Open decisions](#open-decisions)). Until then, use them with their convention and boundary stated.
 
@@ -22,7 +22,7 @@ any energy measurement: the linear layer with the largest forward FLOP count per
 |---|---|---|
 | Update | one gradient step on the least squares objective, $W_1 = W_0 - \eta X^\top (X W_0 - Y)$, $X \in \mathbb{R}^{256\times 18}$, $W \in \mathbb{R}^{18\times 32}$ | 599,168 |
 | Inference | one vector–matrix product $y = xW$, $x \in \mathbb{R}^{18}$, from a resident bank of 16 inputs | 1,152 |
-| Update + inference | the sum of the two, as in the solicitation's $J_{LB} = J_{LB,\mathrm{train}} + J_{LB,\mathrm{infer}}$ | |
+| Update + inference | the sum of the two, $J = J_{\mathrm{update}} + J_{\mathrm{inference}}$, for a workload with one of each | |
 
 All arithmetic is strict IEEE FP32. Operands are seeded, stored as FP32 files and checked against frozen
 SHA256 values in every run.
@@ -81,8 +81,7 @@ So a registered "lower bound" for either board is a pair of (convention, entry),
 
 Every stored result behind the table was checked against an FP64 evaluation of the same operation, using
 the canonical operands carried inside each archive (hash checked). Two candidate scalings are reported,
-because the mapping of the update and the inference onto the scaled residual of the solicitation's
-Figure 8 has not been agreed.
+because the update and the inference can each be mapped onto a scaled residual in more than one way.
 
 | Entries | Implementation | Outputs | Componentwise (valid ≤ 1) | Normwise, HPL form |
 |---|---|---|---|---|
@@ -98,8 +97,8 @@ Figure 8 has not been agreed.
 - *Normwise* divides the infinity norm of the error by the normwise rounding budget of the operation, in the
   form of HPL's scaled residual (formulas in `validity/residual_check.py`).
 - The largest normwise value is 0.016, two orders of magnitude below "order one" and three below HPL's
-  default threshold of 16 (HPL's convention, not part of Figure 8). Whichever threshold of order one the
-  program adopts, every checked output passes.
+  default threshold of 16 (HPL's convention). Whichever threshold of order one a study adopts, every
+  checked output passes.
 
 What the check covers and what it doesn't:
 
@@ -134,14 +133,14 @@ regenerated, and the archive hashes identify the evidence behind them.
 
 ## Open decisions
 
-The following decide which entry, if any, becomes the program lower bound. The table changes only by new
+The following decide which entry, if any, a study can use as its lower bound. The table changes only by new
 versions, never in place.
 
 1. Workload: whether the reference classifier remains a reference, beside the vision workload.
-2. Energy convention: above idle or total, matched to the kickoff SOTA.
+2. Energy convention: above idle or total, matched to the convention of the baseline it is compared with.
 3. Electrical boundary: onboard monitor, or an externally qualified channel.
 4. Precision policy: FP32 only, or per precision.
-5. Validity rule: the mapping of update and inference onto Figure 8, and its threshold.
+5. Validity rule: the mapping of update and inference onto a scaled residual, and its threshold.
 6. Uncertainty convention: how systematic sensor error enters the stated interval.
 7. Operating points: whether the bound is a minimum over a declared set of states.
 

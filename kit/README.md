@@ -1,4 +1,4 @@
-# MLB Linpack EXP006 experiment kit
+# MLB Linpack experiment kit
 
 Start with the N1 training pilot on each board. It exercises the original
 Jetson training reference, the new fixed count Pi runner and the framework
@@ -16,7 +16,7 @@ bash run_from_mac.sh pi deploy
 ```
 
 Set `JETSON_HOST` and `PI_HOST` to the SSH targets of the two boards (for example
-`export JETSON_HOST=user@jetson.local`). `EXP006_SSH_KEY` selects the SSH key.
+`export JETSON_HOST=user@jetson.local`). `MLB_SSH_KEY` selects the SSH key.
 The launcher starts jobs in the terminal and retrieves an archive on exit.
 Keep that terminal open. A second terminal can run a separate board.
 The Pi prompts for sudo to set its CPU policy and restores the policy when
@@ -331,9 +331,9 @@ resumes at its first incomplete block when the same command is rerun. Analysis o
 python3 x1_crossover/analyze_x1.py ~/Downloads/MLB_X1_SQ192_Crossover_session_1.tar.gz ~/Downloads/MLB_X1_SQ192_Crossover_session_2.tar.gz ~/Downloads/MLB_X1_SQ192_Crossover_session_3.tar.gz ~/Downloads/MLB_X1_SQ192_Crossover_session_4.tar.gz
 ```
 
-## T1: complete EXP006 task (PROTOCOL_T1.md)
+## T1: complete classifier task (PROTOCOL_T1.md)
 
-Trains and runs the real 18-32-3 classifier on the recovered EXP-2026-006 features, with its held-out
+Trains and runs the real 18-32-3 telemetry classifier on its stored features, with its held-out
 accuracy (0.9113) checked in every process. Run the smoke block first, then the campaign. The Pi asks
 for sudo once per command for its clock helper.
 
@@ -418,3 +418,22 @@ Every command retrieves its archive into `~/Downloads`. A command that stops can
 blocks are kept, and a block that fails a check is repeated once. Analysis, on the Mac after extracting the
 archives: `python3 l1_loop_ladder/analyze_l1.py MLB_L1_pi MLB_L1_jetson --out l1_results` and
 `python3 t4_fp16/analyze_t4.py MLB_T4_fp16/trials.csv t4_result.json`.
+
+## D1 DataLoader replacement (2026-12-09)
+
+Protocol: `d1_dataloader/PROTOCOL_D1.md`. D1 replaces the DataLoader in the T1 training loop with slices of a
+resident, shuffled index tensor that yields the same batches, and measures the saving at identical weights. It
+runs on each board independently, one operator per board. Redeploy first, so the boards have the D1 folder.
+
+```bash
+bash run_from_mac.sh pi deploy
+bash run_from_mac.sh jetson deploy
+bash run_from_mac.sh pi d1 smoke
+bash run_from_mac.sh pi d1 campaign
+bash run_from_mac.sh jetson d1 smoke
+bash run_from_mac.sh jetson d1 campaign
+```
+
+Every command retrieves its archive into `~/Downloads`. A command that stops can be rerun: completed blocks are
+kept, and a block that fails a check is repeated once. Analysis, on the Mac after extracting the archives:
+`python3 d1_dataloader/analyze_d1.py MLB_D1_pi MLB_D1_jetson --out d1_results`.
