@@ -16,6 +16,7 @@ usage() {
     echo "       $0 jetson g2 {smoke|reboot}"
     echo "       $0 jetson g2 {session|collect} {1|2|3|4}"
     echo "       $0 {jetson|pi} l1 {smoke|campaign|profile|collect}"
+    echo "       $0 {jetson|pi} d1 {smoke|campaign|collect}"
     echo "       $0 jetson t4 {build|smoke|reboot|session|collect}"
     exit 2
 }
@@ -27,7 +28,7 @@ case "$board" in
     pi) host=${PI_HOST:?set PI_HOST=user@pi-host} ;;
     *) usage ;;
 esac
-ssh_opts=(-i "${EXP006_SSH_KEY:-$HOME/.ssh/id_ed25519}" -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=6)
+ssh_opts=(-i "${MLB_SSH_KEY:-$HOME/.ssh/id_ed25519}" -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=6)
 connection_dir=$(mktemp -d /tmp/mlb-ssh.XXXXXXXX)
 control_path="$connection_dir/ssh"
 ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60 -o "ControlPath=$control_path")
@@ -42,7 +43,7 @@ trap cleanup EXIT
 
 if [[ "$action" == deploy && $# == 2 ]]; then
     COPYFILE_DISABLE=1 tar --no-xattrs --exclude='__pycache__' -czf - \
-        run.py reproduction.py summarize.py geometry.py common jetson pi x1_crossover t1_complete_task s1_selection t2_detector t3_detector g2_grouping p1_pipeline l1_loop_ladder t4_fp16 PROTOCOL_*.md |
+        run.py reproduction.py summarize.py geometry.py common jetson pi x1_crossover t1_complete_task s1_selection t2_detector t3_detector g2_grouping p1_pipeline l1_loop_ladder d1_dataloader t4_fp16 PROTOCOL_*.md |
         ssh -T "${ssh_opts[@]}" "$host" \
             'mkdir -p "$HOME/MLB_Linpack_Experiments" && tar -xzf - -C "$HOME/MLB_Linpack_Experiments"'
     exit
@@ -73,7 +74,7 @@ if [[ "$action" == x1 ]]; then
     esac
     archive="MLB_X1_SQ192_Crossover_session_${k}.tar.gz"
     collect_x1() {
-        result_dir=${EXP006_RETURN_DIR:-"$HOME/Downloads"}
+        result_dir=${MLB_RETURN_DIR:-"$HOME/Downloads"}
         mkdir -p "$result_dir"
         local tmp
         tmp=$(mktemp "$result_dir/.MLB.XXXXXXXX") || return
@@ -115,7 +116,7 @@ if [[ "$action" == t3 ]]; then
         *) usage ;;
     esac
     collect_t3() {
-        result_dir=${EXP006_RETURN_DIR:-"$HOME/Downloads"}
+        result_dir=${MLB_RETURN_DIR:-"$HOME/Downloads"}
         mkdir -p "$result_dir"
         local tmp
         tmp=$(mktemp "$result_dir/.MLB.XXXXXXXX") || return
@@ -155,7 +156,7 @@ if [[ "$action" == p1 ]]; then
     step=$3
     archive="MLB_P1_pi_results.tar.gz"
     collect_p1() {
-        result_dir=${EXP006_RETURN_DIR:-"$HOME/Downloads"}
+        result_dir=${MLB_RETURN_DIR:-"$HOME/Downloads"}
         mkdir -p "$result_dir"
         local tmp
         tmp=$(mktemp "$result_dir/.MLB.XXXXXXXX") || return
@@ -183,7 +184,7 @@ if [[ "$action" == t2 ]]; then
     step=$3
     archive="MLB_T2_detector_results.tar.gz"
     collect_t2() {
-        result_dir=${EXP006_RETURN_DIR:-"$HOME/Downloads"}
+        result_dir=${MLB_RETURN_DIR:-"$HOME/Downloads"}
         mkdir -p "$result_dir"
         local tmp
         tmp=$(mktemp "$result_dir/.MLB.XXXXXXXX") || return
@@ -219,7 +220,7 @@ if [[ "$action" == g2 ]]; then
         *) usage ;;
     esac
     collect_g2() {
-        result_dir=${EXP006_RETURN_DIR:-"$HOME/Downloads"}
+        result_dir=${MLB_RETURN_DIR:-"$HOME/Downloads"}
         mkdir -p "$result_dir"
         local tmp
         tmp=$(mktemp "$result_dir/.MLB.XXXXXXXX") || return
@@ -259,7 +260,7 @@ if [[ "$action" == s1 ]]; then
     step=$3
     archive="MLB_S1_jetson_calibration_results.tar.gz"
     collect_s1() {
-        result_dir=${EXP006_RETURN_DIR:-"$HOME/Downloads"}
+        result_dir=${MLB_RETURN_DIR:-"$HOME/Downloads"}
         mkdir -p "$result_dir"
         local tmp
         tmp=$(mktemp "$result_dir/.MLB.XXXXXXXX") || return
@@ -290,7 +291,7 @@ if [[ "$action" == l1 ]]; then
     step=$3
     archive="MLB_L1_${board}_results.tar.gz"
     collect_l1() {
-        result_dir=${EXP006_RETURN_DIR:-"$HOME/Downloads"}
+        result_dir=${MLB_RETURN_DIR:-"$HOME/Downloads"}
         mkdir -p "$result_dir"
         local tmp
         tmp=$(mktemp "$result_dir/.MLB.XXXXXXXX") || return
@@ -315,6 +316,36 @@ if [[ "$action" == l1 ]]; then
     collect_l1 || code=1
     exit "$code"
 fi
+if [[ "$action" == d1 ]]; then
+    [[ $# == 3 ]] || usage
+    step=$3
+    archive="MLB_D1_${board}_results.tar.gz"
+    collect_d1() {
+        result_dir=${MLB_RETURN_DIR:-"$HOME/Downloads"}
+        mkdir -p "$result_dir"
+        local tmp
+        tmp=$(mktemp "$result_dir/.MLB.XXXXXXXX") || return
+        if ssh -T "${ssh_opts[@]}" "$host" "cat -- \"\$HOME/$archive\"" >"$tmp" &&
+            gzip -t "$tmp" && mv "$tmp" "$result_dir/$archive"; then
+            echo "Results: $result_dir/$archive"
+        else
+            rm -f "$tmp"
+            echo "Download failed. Rerun: bash run_from_mac.sh $board d1 collect" >&2
+            return 1
+        fi
+    }
+    case "$step" in
+        collect) collect_d1; exit ;;
+        smoke|campaign) ;;
+        *) usage ;;
+    esac
+    sudo_cmd=''
+    if [[ "$board" == pi ]]; then sudo_cmd='sudo -v &&'; fi
+    code=0
+    ssh -t "${ssh_opts[@]}" "$host" "$sudo_cmd python3 -u ~/MLB_Linpack_Experiments/d1_dataloader/run_d1.py $board --phase $step" || code=$?
+    collect_d1 || code=1
+    exit "$code"
+fi
 if [[ "$action" == t4 ]]; then
     [[ $# == 3 && "$board" == jetson ]] || usage
     step=$3
@@ -328,7 +359,7 @@ if [[ "$action" == t4 ]]; then
         *) usage ;;
     esac
     collect_t4() {
-        result_dir=${EXP006_RETURN_DIR:-"$HOME/Downloads"}
+        result_dir=${MLB_RETURN_DIR:-"$HOME/Downloads"}
         mkdir -p "$result_dir"
         local tmp
         tmp=$(mktemp "$result_dir/.MLB.XXXXXXXX") || return
@@ -354,7 +385,7 @@ if [[ "$action" == t1 ]]; then
     archive="MLB_T1_pi_a2_results.tar.gz"   # amendment 2 folder (Pi)
     [[ "$board" == jetson ]] && archive="MLB_T1_jetson_a4_results.tar.gz"   # amendment 4 folder (Jetson)
     collect_t1() {
-        result_dir=${EXP006_RETURN_DIR:-"$HOME/Downloads"}
+        result_dir=${MLB_RETURN_DIR:-"$HOME/Downloads"}
         mkdir -p "$result_dir"
         local tmp
         tmp=$(mktemp "$result_dir/.MLB.XXXXXXXX") || return
@@ -393,7 +424,7 @@ case "$experiment:$operation" in
 esac
 archive="MLB_$(printf '%s' "$experiment" | tr '[:lower:]' '[:upper:]')_${board}_${operation}_results.tar.gz"
 collect() {
-    result_dir=${EXP006_RETURN_DIR:-"$HOME/Downloads"}
+    result_dir=${MLB_RETURN_DIR:-"$HOME/Downloads"}
     mkdir -p "$result_dir"
     local tmp
     tmp=$(mktemp "$result_dir/.MLB.XXXXXXXX") || return

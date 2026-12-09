@@ -13,7 +13,7 @@ plt.rcParams.update({"font.size": 7, "pdf.fonttype": 42, "font.family": "DejaVu 
                      "axes.spines.top": False, "axes.spines.right": False, "axes.spines.left": False,
                      "axes.edgecolor": "#555555", "xtick.color": "#1d1d1d", "ytick.color": "#444444"})
 NAVY, ORANGE, INK, GREY = "#1f4e79", "#c0571b", "#1d1d1d", "#7b858a"
-work = ["EXP006", "MLP 256", "MLP 1024", "YOLOv8n"]
+work = ["Reference layer", "MLP 256", "MLP 1024", "YOLOv8n"]
 names = ["Reference\nlayer", "Width\n256", "Width\n1024", "YOLOv8n\nconv."]
 xpos = [0, 1, 2, 3.35]
 
@@ -46,7 +46,7 @@ for ax, op, title, ylim, ticks in specs:
     ax.tick_params(axis="x", length=0, pad=4); ax.tick_params(axis="y", length=0, pad=2)
     ax.set_title(title, loc="left", weight="bold", fontsize=7.6, pad=4, color=INK)
 # Jetson CPU search estimate
-cpu, _ = val("jetson_cpu", "EXP006", "inference")
+cpu, _ = val("jetson_cpu", "Reference layer", "inference")
 axs[1].plot(0.33, cpu, "^", color=INK, ms=5.0, mec="white", mew=0.6, zorder=5)
 axs[1].text(0.33, cpu * 0.6, "Jetson CPU\n(search)", ha="center", va="top", fontsize=5.9, color=INK, linespacing=1.05)
 axs[1].set_xticks(xpos); axs[1].set_xticklabels(names, fontsize=6.8, linespacing=1.15)

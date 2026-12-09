@@ -5,8 +5,7 @@ Each scored run wrote its FP32 result: the weights after the first update for tr
 D x H) and the 16 bank outputs for inference (`*_final.bin`, 16 x 1 x H). The canonical operands travel
 inside each archive under `operands/` and are checked against their frozen SHA256 before use. Every result
 is compared with an FP64 evaluation of the same operation. Two candidate scalings are reported, because the
-program has not yet agreed how the training update and the inference map onto the scaled residual of the
-solicitation's Figure 8:
+training update and the inference can each be mapped onto a scaled residual in more than one way:
 
   componentwise   max over entries of |error| / a priori FP32 bound. This is the acceptance rule the
                   experiments applied (kit/pi/validate_outputs.py). Valid if <= 1.
@@ -14,8 +13,8 @@ solicitation's Figure 8:
                   Inference y = xW:  S = u D ||x|| ||W||.
                   Update W1 = W0 - eta X^T R, R = X W0 - Y:
                       S = u (||W0|| + eta (B ||X^T|| ||R|| + ||X^T|| (D ||X|| ||W0|| + ||Y||))).
-                  The threshold is for the program to set.
-                  HPL's own default of 16 is shown for reference only. It is not part of Figure 8.
+                  The threshold is for each study to set.
+                  HPL's own default of 16 is shown for reference only.
 
 Usage: python3 -I registry/validity/residual_check.py          (from the repository root)
 Needs NumPy.
