@@ -55,7 +55,8 @@ The results follow the three uses of a forecast studied in the paper.
 
 **Energy cost of acting on a forecast (Section 5.3)**
 - Two processor rules with nearly equal prediction error (11.07% and 11.46%) chose processors whose energy
-  differed by **1.73 J** per seven requests, against 35.41 J used by the primary rule. The difference keeps its
+  differed by **1.73 J** per seven requests: 35.41 J for the primary rule, 37.14 J for the loop intercept rule
+  and 35.12 J for always using the GPU. The difference keeps its
   sign when every process window is shifted by ±100 ms.
 
 ## Reproduce the headline results
@@ -68,17 +69,26 @@ cd mlb-linpack
 bash reproduce.sh
 ```
 
-The script extracts the archived raw measurements under `build/reproduce` and recomputes:
+The script extracts the archived raw measurements under `build/reproduce`, recomputes each result below and
+ends with `headlines.txt`, which prints the four headline results and checks each against the paper: the 4.9%
+grouping saving, the 0.200 J Kria period difference, the detector forecast ratios, and the energy of the
+processor rules with their 1.731 J difference. It exits with a nonzero status if any value differs. It takes
+under a minute.
 
 | Output | Paper | Script |
 |---|---|---|
+| `grouping.txt`, `g2/` | Table 4: CUDA Graph grouping over four sessions, saving in time, total energy and energy above idle | `kit/g2_grouping/analyze_g2.py` |
 | `kria_clock.txt` | Supplementary Table S2: Kria clock pair K1, total and above idle, rerun with the archived runner and checked against the board's own summary | `kit/kria/replay_k1.py` |
+| `kria_clock_k2.txt` | Supplementary Table S2: Kria K2, the seven block differences and their intervals on six degrees of freedom, checked against the board's block slopes | `kit/kria/replay_k2.py` |
 | `kria_periodic.txt` | Fig. 3 and Supplementary Section S4: Kria K5, energy per 10 s period, during the request and above idle | `analysis/kria_k5_summary.py` |
 | `loop_ladder.txt` | Fig. 5 and Supplementary Table S3: increment and share of each step in the classifier loop ladder | `kit/l1_loop_ladder/analyze_l1.py` |
 | `dataloader.txt` | Supplementary Table S4: saving from replacing the DataLoader, measured over forecast | `kit/d1_dataloader/analyze_d1.py` |
+| `detector.txt`, `t2/` | Section 5.2: YOLO11n at FP32 on three execution paths, task over synthetic forecast and over the scaled largest convolution | `kit/t2_detector/analyze_t2.py` |
+| `detector_restarts.txt` | Table 6: the same forecasts frozen and tested after three restarts | `kit/t3_detector/analyze_t3.py` |
 | `fp16.txt` | Table 7: YOLO11n at FP32 and FP16, forecast ratios and the share outside the model call | `kit/t4_fp16/analyze_t4.py` |
-| `processor_table.txt` | Table 8: crossover, correct choices, prediction error and decision cost of each rule | `analysis/reproduce_processor_table.py` |
+| `processor_table.txt` | Table 8: crossover, correct choices, prediction error, decision cost and energy of each rule | `analysis/reproduce_processor_table.py` |
 | `timing_shift.txt` | Supplementary Section S7: both decision costs with all 336 process windows shifted by ±100 ms | `analysis/x1_timing_shift_check.py` |
+| `headlines.txt` | The four headline results, each checked against the paper | `analysis/headlines.py` |
 
 Every value printed matches the paper. The processor table and the timing check integrate energy again from
 the raw `VDD_IN` power traces, and at the recorded timestamps they reproduce every archived process energy to

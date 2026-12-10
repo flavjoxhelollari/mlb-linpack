@@ -29,6 +29,13 @@ manifest hash, reruns that runner's analysis on the raw telemetry and compares w
 python3 kit/kria/replay_k1.py data/raw/k1_kria/k1_kria_campaign_20261202T233731Z.tar.gz
 ```
 
+K2 stopped in block 8 and wrote no `summary.json`. Its replay prints the seven paired block differences and
+their intervals on six degrees of freedom, and checks them against the board's `block_slopes.csv`:
+
+```bash
+python3 kit/kria/replay_k2.py data/raw/k1_kria/k1r_kria_campaign_20261203T034139Z_incomplete.tar.gz
+```
+
 ## K4: requests at a fixed period (PROTOCOL_K4.md)
 
 Same board preparation as K3 (fresh boot, update timers stopped, benchmark FPGA app active, load below 0.3).
