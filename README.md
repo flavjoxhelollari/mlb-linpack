@@ -1,4 +1,36 @@
-# MLB Linpack
+# Measuring and Predicting Energy Consumption in Edge AI Systems
+
+How much energy does a software change save when the device waits between requests?
+On the Orin NX, half precision saved 4.49% at four frames per second and 5.44% at five.
+Both estimates count the full frame period. The [results](analysis/edge_ai_v16/RESULTS.md)
+give the intervals, forecast errors and limits of this comparison.
+
+## Reproduce the new measurements
+
+The [v16 analysis](analysis/edge_ai_v16/) adds the Orin NX periodic detector studies
+and all 21 completed Orin Nano studies. It also checks the paired batch construction
+and processor selection results. See the [experiment index](analysis/edge_ai_v16/EXPERIMENTS.md)
+for the inputs, experimental units and pending work.
+
+Run these commands from the repository root with Python 3.12 on macOS or Linux.
+
+```bash
+python3.12 -m venv .venv-v16
+source .venv-v16/bin/activate
+python3 -m pip install -r analysis/edge_ai_v16/requirements.txt
+bash analysis/edge_ai_v16/reproduce.sh
+```
+
+After installation the replay runs offline on a CPU. It verifies input checksums,
+integrates the recorded power samples and checks regenerated results against
+the [reference tables](analysis/edge_ai_v16/expected/). Generated files stay in
+`analysis/edge_ai_v16/output/`. No hardware or model download is required.
+
+## Earlier study
+
+The remainder of this README describes the [original three device version](https://github.com/flavjoxhelollari/mlb-linpack/tree/54e716f2a10019e8fba531c3082d2f8f0e65f39b).
+Its paper, figure numbers, citation and root `bash reproduce.sh` command apply to that version.
+The original scripts and records are unchanged.
 
 **Testing energy forecasts for edge AI workloads on a Jetson Orin NX, a Raspberry Pi 5 and a Kria KV260.**
 
