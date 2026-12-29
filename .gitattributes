@@ -1,0 +1,6 @@
+# Preserve the original bytes of the inputs used by the v19 checks.
+paper/data/t1/final_jetson/trials.csv -text
+paper/data/t1/final_pi/trials.csv -text
+kit/t1_complete_task/t1_frozen_predictions.json -text
+kit/x1_crossover/x1_frozen_predictions.json -text
+reproduce_review.sh text eol=lf

@@ -10,3 +10,5 @@ paper/*.pdf
 paper/figures/*.aux
 paper/figures/*.log
 .DS_Store
+
+.venv/

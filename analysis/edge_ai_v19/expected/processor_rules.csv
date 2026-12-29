@@ -1,0 +1,6 @@
+rule,switch_count,matches,MAPE_pct,contrast_MAE_J,excess_vs_GPU_J,cost_J,regret_per_request_J
+M1_frozen_eq11,42253,6,11.46,0.382,0.296,35.41,0.06
+M2_loop_intercept,58866,4,11.07,1.136,2.027,37.14,0.307
+M3_median_outside,30809,6,6.62,0.138,0.0,35.12,0.018
+B1_affine_energy,59989,4,11.9,1.187,2.027,37.14,0.307
+B2_choose_fastest,54448,5,,,0.956,36.07,0.154

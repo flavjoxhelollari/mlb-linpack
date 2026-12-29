@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export PYTHONOPTIMIZE=0 MPLBACKEND=Agg PYTHONDONTWRITEBYTECODE=1
+bash analysis/edge_ai_v16/reproduce.sh
+python3 review_checks.py --replayed
+cd analysis/edge_ai_v19
+python3 audit.py
+python3 classifier.py
+python3 plots.py
+python3 budget.py
+python3 verify.py

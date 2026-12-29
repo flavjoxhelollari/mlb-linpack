@@ -1,0 +1,6 @@
+path,pairs,positive_loop_pairs,positive_process_pairs,process_pct,measured_over_fixed_forecast
+jetson_cpu,8,8,8,38.14997066,0.94218624
+jetson_cuda,8,8,8,37.59428662,1.01696928
+nano_cpu,8,8,8,35.09853798,0.94201095
+nano_cuda,8,8,8,33.56332340,0.92655991
+pi_cpu,8,8,8,52.07932327,0.89821349
