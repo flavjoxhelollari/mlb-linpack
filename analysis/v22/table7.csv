@@ -1,0 +1,11 @@
+board,device,mode,ratio,lo,hi
+Pi 5,cpu,train,4.00,3.81,4.19
+Pi 5,cpu,infer,13.7,13.5,14.0
+Orin NX,cpu,train,5.85,5.80,5.90
+Orin NX,cpu,infer,3.60,3.11,4.17
+Orin NX,cuda,train,4.37,4.31,4.43
+Orin NX,cuda,infer,2.11,2.00,2.21
+Orin Nano,cpu,train,5.47,5.43,5.50
+Orin Nano,cpu,infer,8.32,8.26,8.39
+Orin Nano,cuda,train,4.28,4.26,4.30
+Orin Nano,cuda,infer,1.85,1.81,1.88

@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "Please cite this software and data package when using the v19 analysis."
-title: "Measuring and Predicting Energy Savings from Software Optimizations in Edge AI Systems"
+message: "Please cite this software and data package and include the commit SHA when reporting results."
+title: "Energy Benchmarking for Edge AI Systems: Measurement, Prediction, and Decision Making"
 authors:
   - family-names: Xhelollari
     given-names: Flavjo
@@ -9,5 +9,11 @@ authors:
     given-names: Juntao
     affiliation: Fordham University
 repository-code: "https://github.com/flavjoxhelollari/mlb-linpack"
-version: "v19"
+url: "https://github.com/flavjoxhelollari/mlb-linpack/tree/review/edge-ai-v22"
+version: "v22"
 type: software
+keywords:
+  - edge computing
+  - energy measurement
+  - energy prediction
+  - sustainable computing

@@ -10,3 +10,9 @@ python3 classifier.py
 python3 plots.py
 python3 budget.py
 python3 verify.py
+cd ../v22
+python3 extract.py
+python3 sensitivity.py
+python3 check_tables.py
+python3 figures.py
+python3 verify.py

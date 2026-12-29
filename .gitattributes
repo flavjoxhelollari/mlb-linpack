@@ -4,3 +4,7 @@ paper/data/t1/final_pi/trials.csv -text
 kit/t1_complete_task/t1_frozen_predictions.json -text
 kit/x1_crossover/x1_frozen_predictions.json -text
 reproduce_review.sh text eol=lf
+analysis/v22/*.py text eol=lf
+analysis/v22/*.csv text eol=lf
+analysis/v22/expected/*.csv text eol=lf
+kit/t3_detector/FORECAST_T3.json -text
