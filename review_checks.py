@@ -123,6 +123,10 @@ def periodic_checks(folder):
     interval([500 * saving[5, s] for s in SESSIONS], (29.24, 27.87, 30.61),
              "Projected module saving (J/km), assuming one frame every two meters")
 
+    fp16 = {k: float(r["fp16_J"]) for k, r in zip(keys, rows)}
+    per_km = [500 * fp16[5, s] - 400 * fp16[4, s] for s in SESSIONS]
+    interval(per_km, (4.62, 4.21, 5.03), "Projected FP16 increase from 4 to 5 FPS (J/km)")
+
 
 if __name__ == "__main__":
     require(sys.argv[1:] in ([], ["--replayed"]), "Usage: python3 review_checks.py [--replayed]")

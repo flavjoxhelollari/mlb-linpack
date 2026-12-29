@@ -1,6 +1,6 @@
 # Results for manuscript v19
 
-Run [the review replay](../../README.md#reproduce-v22) from the repository root. These analyses reuse the original trials. The sensitivity calculations add no experimental sessions. The links below open checked snapshots. Generated files with the same names appear in the corresponding `output/` directory.
+Run [the review replay](../../README.md#reproduce-v24) from the repository root. These analyses reuse the original trials. The sensitivity calculations add no experimental sessions. The links below open checked snapshots. Generated files with the same names appear in the corresponding `output/` directory.
 
 ## 1. A target for periodic detection
 

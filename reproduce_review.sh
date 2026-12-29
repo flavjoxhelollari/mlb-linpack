@@ -16,3 +16,6 @@ python3 sensitivity.py
 python3 check_tables.py
 python3 figures.py
 python3 verify.py
+cd ../v24
+python3 distance.py
+python3 verify.py

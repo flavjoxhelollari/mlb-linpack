@@ -1,0 +1,7 @@
+metric,sessions,mean_J_km,half_width_95_J_km
+fp16_4fps,4,503.66,0.35
+fp32_4fps,4,527.36,0.50
+fp16_5fps,4,508.29,0.13
+fp32_5fps,4,537.53,1.36
+fp16_5_minus_4,4,4.62,0.41
+fp32_minus_fp16_5,4,29.24,1.37

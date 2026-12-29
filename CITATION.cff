@@ -9,9 +9,14 @@ authors:
     given-names: Juntao
     affiliation: Fordham University
 repository-code: "https://github.com/flavjoxhelollari/mlb-linpack"
-url: "https://github.com/flavjoxhelollari/mlb-linpack/tree/review/edge-ai-v22"
-version: "v22"
+url: "https://github.com/flavjoxhelollari/mlb-linpack/tree/review/edge-ai-v24"
+version: "v24"
 type: software
+abstract: >-
+  Data and analysis code for energy measurements on four edge devices.
+  Version 24 projects Orin NX module energy per kilometer from paired
+  detector measurements at four and five frames per second. It also
+  reproduces the training and processor selection comparisons.
 keywords:
   - edge computing
   - energy measurement

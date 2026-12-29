@@ -1,6 +1,6 @@
 # Reproducing the v22 analysis
 
-Follow the [installation and replay instructions](../../README.md#reproduce-v22). The [results](RESULTS.md) report the observations and their limits. All additional analyses are retrospective. They reuse archived measurements without adding board sessions.
+Follow the [installation and replay instructions](../../README.md#reproduce-v24). The [results](RESULTS.md) report the observations and their limits. All additional analyses are retrospective. They reuse archived measurements without adding board sessions.
 
 ## How the replay works
 
