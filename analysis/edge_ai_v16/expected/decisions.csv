@@ -1,0 +1,5 @@
+rule,MAPE,joules
+M1_frozen_eq11,11.46457123,35.4127933
+M2_loop_intercept,11.06805565,37.14426931
+M3_median_outside,6.624989544,35.11685909
+B1_affine_energy,11.90494361,37.14426931
